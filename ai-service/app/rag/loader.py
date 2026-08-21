@@ -6,7 +6,7 @@
 
 from pathlib import Path
 
-from app.exceptions import DocumentProcessException
+from app.exceptions import DocumentInputException
 
 
 def load_document(file_path: str) -> str:
@@ -22,16 +22,21 @@ def load_document(file_path: str) -> str:
 
     path = Path(file_path)
     if not path.exists():
-        raise DocumentProcessException(f"文件不存在：{file_path}")
+        raise DocumentInputException(f"文件不存在：{path.name}")
     if not path.is_file():
-        raise DocumentProcessException(f"路径不是文件：{file_path}")
+        raise DocumentInputException(f"路径不是文件：{path.name}")
 
     suffix = path.suffix.lower()
     if suffix in {".txt", ".md", ".markdown"}:
-        return path.read_text(encoding="utf-8", errors="ignore")        # read_text：按照路径直接提取文件文本并返回一个字符串
+        try:
+            return path.read_text(encoding="utf-8")
+        except UnicodeDecodeError as exc:
+            raise DocumentInputException(
+                f"文件 {path.name} 不是有效的 UTF-8 文本"
+            ) from exc
     if suffix == ".pdf":
         return _load_pdf(path)
-    raise DocumentProcessException(f"暂不支持的文件格式：{suffix}")
+    raise DocumentInputException(f"暂不支持的文件格式：{suffix}")
 
 
 def _load_pdf(path: Path) -> str:
@@ -40,12 +45,11 @@ def _load_pdf(path: Path) -> str:
     try:
         from pypdf import PdfReader
     except ImportError as exc:
-        raise DocumentProcessException("缺少 pypdf 依赖，请先执行 pip install -r requirements.txt") from exc
+        raise DocumentInputException("缺少 PDF 解析依赖，请联系服务管理员") from exc
 
     try:
         reader = PdfReader(str(path))
         pages = [page.extract_text() or "" for page in reader.pages]
         return "\n".join(pages).strip()
     except Exception as exc:
-        raise DocumentProcessException(f"PDF 解析失败：{exc}") from exc
-
+        raise DocumentInputException(f"PDF 文件 {path.name} 解析失败") from exc

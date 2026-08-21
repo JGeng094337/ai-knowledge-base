@@ -20,10 +20,20 @@ class LLMAPIException(AIServiceException):
     """LLM API 调用失败。"""
 
 
-class EmbeddingAPIException(AIServiceException):
-    """Embedding API 调用失败。"""
+class EmbeddingException(AIServiceException):
+    """Embedding 模型加载或向量生成失败。"""
 
 
-class DocumentProcessException(AIServiceException):
-    """文档加载、切分、入库或检索失败。"""
+class DocumentInputException(AIServiceException):
+    """文档路径、格式、编码或内容不符合处理要求。"""
 
+
+class VectorStoreException(AIServiceException):
+    """ChromaDB 访问、写入或检索失败。"""
+
+
+class DocumentProcessException(DocumentInputException):
+    """兼容旧调用点的文档输入异常名称。"""
+
+
+EmbeddingAPIException = EmbeddingException

@@ -20,7 +20,7 @@ from fastapi import FastAPI
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from app.exceptions import DocumentProcessException
+from app.exceptions import AIServiceException, DocumentProcessException
 from app.agent.graph import prepare_stream_context
 from app.llm.client import LLMClient
 from app.middleware import register_exception_handlers
@@ -115,10 +115,10 @@ def process_document_pipeline(file_path: str, kb_id: int) -> ProcessDocumentResp
         ]
         store_chunks(kb_id=kb_id, chunks=chunks, embeddings=embeddings, metadatas=metadatas)
         return ProcessDocumentResponse(kb_id=kb_id, chunk_count=len(chunks), status="completed")
+    except AIServiceException:
+        raise
     except Exception as exc:
-        if isinstance(exc, DocumentProcessException):
-            raise
-        raise DocumentProcessException(f"文档处理失败：{exc}") from exc
+        raise DocumentProcessException("文档处理失败") from exc
 
 
 def _sse_data(payload: dict | str) -> str:

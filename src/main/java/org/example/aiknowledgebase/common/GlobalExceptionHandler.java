@@ -21,7 +21,11 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<Result<Void>> handleBusiness(BusinessException e) {
-        log.warn("Business request rejected: {}", e.getMessage());
+        if (e.getStatus().is5xxServerError()) {
+            log.error("Business operation failed: {}", e.getMessage(), e);
+        } else {
+            log.warn("Business request rejected: {}", e.getMessage());
+        }
         return error(e.getStatus(), e.getMessage());
     }
 

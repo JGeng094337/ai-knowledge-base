@@ -5,7 +5,7 @@
 """
 
 from app.config import get_settings
-from app.exceptions import DocumentProcessException
+from app.exceptions import DocumentInputException, VectorStoreException
 
 
 def _collection_name(kb_id: int) -> str:
@@ -20,8 +20,12 @@ def _client():
     try:
         import chromadb
     except ImportError as exc:
-        raise DocumentProcessException("缺少 chromadb 依赖，请先执行 pip install -r requirements.txt") from exc
-    return chromadb.PersistentClient(path=get_settings().chroma_persist_dir)
+        raise VectorStoreException("向量存储服务依赖缺失") from exc
+    settings = get_settings()
+    try:
+        return chromadb.PersistentClient(path=settings.chroma_persist_dir)
+    except Exception as exc:
+        raise VectorStoreException("向量存储服务暂时不可用") from exc
 
 
 def store_chunks(kb_id: int, chunks: list[str], embeddings: list[list[float]], metadatas: list[dict]) -> None:
@@ -32,10 +36,15 @@ def store_chunks(kb_id: int, chunks: list[str], embeddings: list[list[float]], m
     """
 
     if len(chunks) != len(embeddings):
-        raise DocumentProcessException("chunks 数量和 embeddings 数量不一致")
-    collection = _client().get_or_create_collection(name=_collection_name(kb_id))       #创建collection表
-    ids = [f"kb_{kb_id}_chunk_{index}" for index in range(len(chunks))]
-    collection.upsert(ids=ids, documents=chunks, embeddings=embeddings, metadatas=metadatas)
+        raise DocumentInputException("文本块数量和向量数量不一致")
+    try:
+        collection = _client().get_or_create_collection(name=_collection_name(kb_id))
+        ids = [f"kb_{kb_id}_chunk_{index}" for index in range(len(chunks))]
+        collection.upsert(ids=ids, documents=chunks, embeddings=embeddings, metadatas=metadatas)
+    except VectorStoreException:
+        raise
+    except Exception as exc:
+        raise VectorStoreException("向量写入失败") from exc
 
 
 def delete_collection(kb_id: int) -> None:
@@ -56,4 +65,3 @@ def collection_exists(kb_id: int) -> bool:
         return True
     except Exception:
         return False
-

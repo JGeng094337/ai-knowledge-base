@@ -2,6 +2,7 @@ package org.example.aiknowledgebase.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import lombok.extern.slf4j.Slf4j;
 import org.example.aiknowledgebase.common.BusinessException;
 import org.example.aiknowledgebase.entity.Document;
 import org.example.aiknowledgebase.mapper.DocumentMapper;
@@ -21,6 +22,7 @@ import java.util.Set;
 import java.util.UUID;
 
 @Service
+@Slf4j
 public class DocumentServiceImpl implements DocumentService {
     private static final Set<String> ALLOWED_SUFFIXES = Set.of(".txt", ".md", ".markdown", ".pdf");
 
@@ -48,7 +50,11 @@ public class DocumentServiceImpl implements DocumentService {
         try {
             Files.createDirectories(uploadDir);
         } catch (IOException e) {
-            throw new BusinessException(HttpStatus.INTERNAL_SERVER_ERROR, "无法创建文件存储目录");
+            throw new BusinessException(
+                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    "无法创建文件存储目录",
+                    e
+            );
         }
 
         Path target = uploadDir.resolve(UUID.randomUUID() + suffix).normalize();
@@ -70,13 +76,13 @@ public class DocumentServiceImpl implements DocumentService {
         } catch (Exception e) {
             try {
                 Files.deleteIfExists(target);
-            } catch (IOException ignored) {
-                // Keep the original failure as the primary cause.
+            } catch (IOException cleanupFailure) {
+                log.error("Upload compensation delete failed, target={}", target, cleanupFailure);
             }
             if (e instanceof BusinessException businessException) {
                 throw businessException;
             }
-            throw new BusinessException(HttpStatus.INTERNAL_SERVER_ERROR, "文件上传失败");
+            throw new BusinessException(HttpStatus.INTERNAL_SERVER_ERROR, "文件上传失败", e);
         }
     }
 

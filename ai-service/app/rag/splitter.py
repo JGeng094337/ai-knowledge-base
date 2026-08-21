@@ -6,7 +6,7 @@ RAG 不直接把整篇文档塞给模型，而是先切成多个可检索的小�
 检索时只取最相关的几个 chunk 拼进 Prompt，这样可以降低 token 消耗，也能让引用来源更清晰。
 """
 
-from app.exceptions import DocumentProcessException
+from app.exceptions import DocumentInputException
 
 
 def split_text(text: str) -> list[str]:
@@ -32,7 +32,7 @@ def split_text(text: str) -> list[str]:
 
     clean_text: str = text.strip()
     if not clean_text:
-        raise DocumentProcessException("文档内容为空，无法切分")
+        raise DocumentInputException("文档内容为空，无法切分")
 
     chunk_size: int = 500
     chunk_overlap: int = 100
@@ -46,6 +46,8 @@ def split_text(text: str) -> list[str]:
         chunk: str = clean_text[start:end].strip()
         if chunk:
             chunks.append(chunk)
+        if end >= len(clean_text):
+            break
         start += step
 
     return chunks

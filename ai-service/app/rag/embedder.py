@@ -10,7 +10,7 @@ KNOWLEDGE_POINT: Embedding — 把文字映射成高维向量，语义相近的�
 4. 面试时可以展示你理解"何时用 API、何时用本地模型"的工程判断。
 """
 
-from app.exceptions import EmbeddingAPIException
+from app.exceptions import EmbeddingException
 
 # KNOWLEDGE_POINT: 本地 Embedding 模型 — all-MiniLM-L6-v2 是入门首选
 # 维度：384（比 OpenAI 的 1536 小，但速度快、内存占用低，适合学习和中小项目）
@@ -32,8 +32,8 @@ def _get_model():
         try:
             from sentence_transformers import SentenceTransformer
         except ImportError:
-            raise EmbeddingAPIException(
-                "缺少 sentence-transformers 依赖，请执行: pip install sentence-transformers"
+            raise EmbeddingException(
+                "Embedding 服务依赖缺失，请联系服务管理员"
             )
         # KNOWLEDGE_POINT: 模型加载 — encode 是核心方法，把文本转成浮点数列表
         _model = SentenceTransformer(_MODEL_NAME)
@@ -63,7 +63,7 @@ def embed_texts(texts: list[str]) -> list[list[float]]:
         # KNOWLEDGE_POINT: encode 返回 numpy 数组，tolist() 转成 Python 列表
         embeddings = model.encode(texts, show_progress_bar=False)
         return [emb.tolist() for emb in embeddings]
-    except EmbeddingAPIException:
+    except EmbeddingException:
         raise
     except Exception as exc:
-        raise EmbeddingAPIException(f"Embedding 生成失败：{exc}") from exc
+        raise EmbeddingException("Embedding 生成失败") from exc

@@ -4,7 +4,7 @@
 流程：用户问题 -> Embedding -> ChromaDB 相似度检索 -> 返回 top_k 文档片段。
 """
 
-from app.exceptions import DocumentProcessException
+from app.exceptions import DocumentInputException, VectorStoreException
 from app.rag.embedder import embed_texts
 from app.rag.store import _client, _collection_name
 
@@ -23,7 +23,7 @@ def retrieve(query: str, kb_id: int, top_k: int = 5) -> list[dict]:
     """
 
     if not query.strip():
-        raise DocumentProcessException("检索问题不能为空")
+        raise DocumentInputException("检索问题不能为空")
 
     # KNOWLEDGE_POINT: 查询向量化 - 检索前先把用户问题变成向量。
     query_embedding = embed_texts([query])[0]
@@ -32,7 +32,7 @@ def retrieve(query: str, kb_id: int, top_k: int = 5) -> list[dict]:
         collection = _client().get_collection(name=_collection_name(kb_id))
         result = collection.query(query_embeddings=[query_embedding], n_results=top_k)
     except Exception as exc:
-        raise DocumentProcessException(f"向量检索失败：{exc}") from exc
+        raise VectorStoreException("向量检索暂时不可用") from exc
 
     documents = result.get("documents", [[]])[0]
     distances = result.get("distances", [[]])[0]
@@ -44,4 +44,3 @@ def retrieve(query: str, kb_id: int, top_k: int = 5) -> list[dict]:
         score = 1 / (1 + float(distance))
         references.append({"content": content, "score": score, "metadata": metadata or {}})
     return references
-
