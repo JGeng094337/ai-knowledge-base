@@ -1,0 +1,1 @@
+RAG技术全称是Retrieval-Augmented Generation。它结合了信息检索和大语言模型。RAG可以让模型基于外部知识库回答问题，从而减少幻觉。

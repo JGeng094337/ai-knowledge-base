@@ -1,0 +1,33 @@
+package org.example.aiknowledgebase.service;
+
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import org.example.aiknowledgebase.entity.Document;
+import org.springframework.web.multipart.MultipartFile;
+
+public interface DocumentService {
+    /**
+     * 上传文件
+     * @param file
+     * @param kbId
+     * @param userId
+     * @return
+     */
+    Document create(MultipartFile file,Long kbId,Long userId);
+
+    /**
+     * 查询列
+     * @param kbId
+     * @param page
+     * @param size
+     * @return
+     */
+    Page<Document> listByKbId(Long kbId, Long userId, int page, int size);
+
+    /**
+     * 逻辑删除
+     * @param id
+     */
+    void delete(Long id, Long userId);
+
+    Document requireOwnedForProcessing(Long documentId, Long kbId, Long userId);
+}

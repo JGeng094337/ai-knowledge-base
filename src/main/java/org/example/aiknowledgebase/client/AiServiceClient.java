@@ -1,0 +1,152 @@
+package org.example.aiknowledgebase.client;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.example.aiknowledgebase.dto.AiChatRequest;
+import org.example.aiknowledgebase.dto.AiChatResponse;
+import org.example.aiknowledgebase.dto.AiHealthResponse;
+import org.example.aiknowledgebase.dto.DocumentProcessResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.RequestCallback;
+import org.springframework.web.client.ResponseExtractor;
+import org.springframework.web.client.RestTemplate;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+
+/**
+ * Java 后端调用 Python AI 服务的客户端。
+ *
+ * 使用 RestTemplate（而非 RestClient），因为 RestClient + Map body +
+ * Spring Boot 3.5.14 存在 POST 请求体序列化兼容问题，会导致 body 为空。
+ */
+@Component
+public class AiServiceClient {
+
+    private static final Logger log = LoggerFactory.getLogger(AiServiceClient.class);
+
+    private final RestTemplate restTemplate;
+    private final ObjectMapper objectMapper;
+    private final String baseUrl;
+
+    public AiServiceClient(
+            @Value("${ai.service.base-url:http://127.0.0.1:8000}") String baseUrl
+    ) {
+        this.restTemplate = new RestTemplate();
+        this.objectMapper = new ObjectMapper();
+        this.baseUrl = baseUrl;
+    }
+
+    public AiHealthResponse health() {
+        return restTemplate.getForObject(baseUrl + "/health", AiHealthResponse.class);
+    }
+
+    public AiChatResponse chat(AiChatRequest request) {
+        Map<String, Object> body = toBodyMap(request);
+        log.info("[AiServiceClient] 调 Python /chat, body={}", body);
+        return restTemplate.postForObject(baseUrl + "/chat", jsonEntity(body), AiChatResponse.class);
+    }
+
+    public AiChatResponse chatRag(AiChatRequest request) {
+        Map<String, Object> body = toBodyMap(request);
+        log.info("[AiServiceClient] 调 Python /chat/rag, body={}", body);
+        return restTemplate.postForObject(baseUrl + "/chat/rag", jsonEntity(body), AiChatResponse.class);
+    }
+
+    public DocumentProcessResponse processDocument(String filePath, Integer kbId) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("file_path", filePath);
+        body.put("kb_id", kbId);
+        log.info("[AiServiceClient] 调 Python /documents/process, body={}", body);
+        return restTemplate.postForObject(baseUrl + "/documents/process", jsonEntity(body), DocumentProcessResponse.class);
+    }
+
+    /**
+     * 流式聊天接口：Java 作为中转层，把 Python SSE 流转发给前端。
+     *
+     * KNOWLEDGE_POINT: SSE 转发
+     * 1. Python /chat/stream 持续返回 data: xxx\n\n。
+     * 2. Java 用 RestTemplate 读取每一行。
+     * 3. Java 再用 SseEmitter.send(...) 推给前端。
+     *
+     * 为什么要异步：
+     * Controller 线程应该尽快返回 SseEmitter，真正的长连接读取放到后台线程执行。
+     */
+    public SseEmitter chatStream(AiChatRequest request) {
+        SseEmitter emitter = new SseEmitter(0L);
+        Map<String, Object> body = toBodyMap(request);
+        log.info("[AiServiceClient] 调 Python /chat/stream, body={}", body);
+
+        CompletableFuture.runAsync(() -> {
+            try {
+                RequestCallback requestCallback = clientRequest -> {
+                    clientRequest.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+                    clientRequest.getHeaders().setAccept(java.util.List.of(MediaType.TEXT_EVENT_STREAM));
+                    objectMapper.writeValue(clientRequest.getBody(), body);
+                };
+
+                ResponseExtractor<Void> responseExtractor = response -> {
+                    try (BufferedReader reader = new BufferedReader(
+                            new InputStreamReader(response.getBody(), StandardCharsets.UTF_8)
+                    )) {
+                        String line;
+                        while ((line = reader.readLine()) != null) {
+                            if (!line.startsWith("data:")) {
+                                continue;
+                            }
+                            String data = line.substring("data:".length()).trim();
+                            if (data.isEmpty()) {
+                                continue;
+                            }
+                            emitter.send(SseEmitter.event().data(data));
+                            if ("[DONE]".equals(data)) {
+                                break;
+                            }
+                        }
+                    }
+                    return null;
+                };
+
+                restTemplate.execute(
+                        baseUrl + "/chat/stream",
+                        HttpMethod.POST,
+                        requestCallback,
+                        responseExtractor
+                );
+                emitter.complete();
+            } catch (Exception e) {
+                log.error("[AiServiceClient] Python /chat/stream 转发失败", e);
+                emitter.completeWithError(e);
+            }
+        });
+
+        return emitter;
+    }
+
+    private Map<String, Object> toBodyMap(AiChatRequest request) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("message", request.message());
+        if (request.kbId() != null) {
+            map.put("kb_id", request.kbId());
+        }
+        return map;
+    }
+
+    /** 包装成 JSON 请求体 */
+    private HttpEntity<Map<String, Object>> jsonEntity(Map<String, Object> body) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        return new HttpEntity<>(body, headers);
+    }
+}
