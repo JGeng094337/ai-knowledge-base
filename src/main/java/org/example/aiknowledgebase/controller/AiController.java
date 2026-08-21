@@ -6,8 +6,7 @@ import org.example.aiknowledgebase.client.AiServiceClient;
 import org.example.aiknowledgebase.common.BusinessException;
 import org.example.aiknowledgebase.common.Result;
 import org.example.aiknowledgebase.dto.*;
-import org.example.aiknowledgebase.entity.Document;
-import org.example.aiknowledgebase.service.DocumentService;
+import org.example.aiknowledgebase.service.DocumentLifecycleService;
 import org.example.aiknowledgebase.service.KnowledgeBaseService;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
@@ -18,14 +17,14 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 public class AiController {
     private final AiServiceClient aiServiceClient;
     private final KnowledgeBaseService knowledgeBaseService;
-    private final DocumentService documentService;
+    private final DocumentLifecycleService documentLifecycleService;
 
     public AiController(AiServiceClient aiServiceClient,
                         KnowledgeBaseService knowledgeBaseService,
-                        DocumentService documentService) {
+                        DocumentLifecycleService documentLifecycleService) {
         this.aiServiceClient = aiServiceClient;
         this.knowledgeBaseService = knowledgeBaseService;
-        this.documentService = documentService;
+        this.documentLifecycleService = documentLifecycleService;
     }
 
     @GetMapping("/health")
@@ -55,14 +54,10 @@ public class AiController {
     public Result<DocumentProcessResponse> processDocument(
             @Valid @RequestBody DocumentProcessRequest body,
             HttpServletRequest request) {
-        Long kbId = body.kbId().longValue();        //integer自动装箱成Long
-        Document document = documentService.requireOwnedForProcessing(
-                body.documentId(), kbId, currentUserId(request));           //文档id/知识库id/用户id  资源归属校验+
-        return Result.success(aiServiceClient.processDocument(
-                document.getFilePath(),
-                body.kbId(),
-                document.getId(),
-                document.getOriginalName()
+        return Result.success(documentLifecycleService.processDocument(
+                body.documentId(),
+                body.kbId().longValue(),
+                currentUserId(request)
         ));
     }
 

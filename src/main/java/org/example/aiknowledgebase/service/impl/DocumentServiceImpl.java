@@ -1,6 +1,7 @@
 package org.example.aiknowledgebase.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import lombok.extern.slf4j.Slf4j;
 import org.example.aiknowledgebase.common.BusinessException;
@@ -121,6 +122,51 @@ public class DocumentServiceImpl implements DocumentService {
             throw new BusinessException(HttpStatus.NOT_FOUND, "文档不存在或无权限处理");
         }
         return document;
+    }
+
+    @Override
+    public Document claimForProcessing(Long documentId, Long kbId, Long userId) {
+        Document document = requireOwnedForProcessing(documentId, kbId, userId);
+        LambdaUpdateWrapper<Document> wrapper = new LambdaUpdateWrapper<>();
+        wrapper.eq(Document::getId, documentId)
+                .eq(Document::getUserId, userId)
+                .eq(Document::getIsDeleted, 0)
+                .and(status -> status
+                        .in(Document::getStatus,
+                                DocumentStatus.PENDING.value(),
+                                DocumentStatus.COMPLETED.value(),
+                                DocumentStatus.FAILED.value())
+                        .or()
+                        .isNull(Document::getStatus))
+                .set(Document::getStatus, DocumentStatus.PROCESSING.value());
+        if (documentMapper.update(null, wrapper) != 1) {
+            throw new BusinessException(HttpStatus.CONFLICT, "文档正在处理或当前状态不允许处理");
+        }
+        document.setStatus(DocumentStatus.PROCESSING.value());
+        return document;
+    }
+
+    @Override
+    public void completeProcessing(Long documentId, int chunkCount) {
+        LambdaUpdateWrapper<Document> wrapper = new LambdaUpdateWrapper<>();
+        wrapper.eq(Document::getId, documentId)
+                .eq(Document::getStatus, DocumentStatus.PROCESSING.value())
+                .set(Document::getStatus, DocumentStatus.COMPLETED.value())
+                .set(Document::getChunkCount, chunkCount);
+        if (documentMapper.update(null, wrapper) != 1) {
+            throw new BusinessException(HttpStatus.CONFLICT, "文档处理完成状态更新失败");
+        }
+    }
+
+    @Override
+    public void failProcessing(Long documentId) {
+        LambdaUpdateWrapper<Document> wrapper = new LambdaUpdateWrapper<>();
+        wrapper.eq(Document::getId, documentId)
+                .eq(Document::getStatus, DocumentStatus.PROCESSING.value())
+                .set(Document::getStatus, DocumentStatus.FAILED.value());
+        if (documentMapper.update(null, wrapper) != 1) {
+            throw new BusinessException(HttpStatus.CONFLICT, "文档处理失败状态更新失败");
+        }
     }
 
     private Document requireOwnedById(Long id, Long userId) {

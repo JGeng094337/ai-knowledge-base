@@ -30,4 +30,10 @@ public interface DocumentService {
     void delete(Long id, Long userId);
 
     Document requireOwnedForProcessing(Long documentId, Long kbId, Long userId);
+
+    Document claimForProcessing(Long documentId, Long kbId, Long userId);
+
+    void completeProcessing(Long documentId, int chunkCount);
+
+    void failProcessing(Long documentId);
 }

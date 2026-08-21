@@ -5,8 +5,7 @@ import org.example.aiknowledgebase.client.AiServiceClient;
 import org.example.aiknowledgebase.common.BusinessException;
 import org.example.aiknowledgebase.dto.AiChatRequest;
 import org.example.aiknowledgebase.dto.DocumentProcessRequest;
-import org.example.aiknowledgebase.entity.Document;
-import org.example.aiknowledgebase.service.DocumentService;
+import org.example.aiknowledgebase.service.DocumentLifecycleService;
 import org.example.aiknowledgebase.service.KnowledgeBaseService;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -17,8 +16,8 @@ import static org.mockito.Mockito.*;
 class AiControllerAuthorizationTest {
     private final AiServiceClient client = mock(AiServiceClient.class);
     private final KnowledgeBaseService kbService = mock(KnowledgeBaseService.class);
-    private final DocumentService documentService = mock(DocumentService.class);
-    private final AiController controller = new AiController(client, kbService, documentService);
+    private final DocumentLifecycleService lifecycleService = mock(DocumentLifecycleService.class);
+    private final AiController controller = new AiController(client, kbService, lifecycleService);
 
     @Test
     void chatWithKnowledgeBaseChecksCurrentUserOwnershipBeforeForwarding() {
@@ -42,18 +41,11 @@ class AiControllerAuthorizationTest {
     }
 
     @Test
-    void documentProcessingForwardsOnlyDatabaseTrustedPath() {
-        Document stored = new Document();
-        stored.setId(15L);
-        stored.setFilePath("D:\\trusted\\stored.pdf");
-        stored.setOriginalName("stored.pdf");
-        when(documentService.requireOwnedForProcessing(15L, 9L, 7L))
-                .thenReturn(stored);
-
+    void documentProcessingDelegatesTrustedIdsToLifecycleService() {
         controller.processDocument(
                 new DocumentProcessRequest(15L, 9), requestFor(7L));
 
-        verify(client).processDocument("D:\\trusted\\stored.pdf", 9, 15L, "stored.pdf");
+        verify(lifecycleService).processDocument(15L, 9L, 7L);
     }
 
     private HttpServletRequest requestFor(Long userId) {

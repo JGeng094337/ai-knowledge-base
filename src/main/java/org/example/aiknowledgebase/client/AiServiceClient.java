@@ -5,6 +5,7 @@ import org.example.aiknowledgebase.dto.AiChatRequest;
 import org.example.aiknowledgebase.dto.AiChatResponse;
 import org.example.aiknowledgebase.dto.AiHealthResponse;
 import org.example.aiknowledgebase.dto.DocumentProcessResponse;
+import org.example.aiknowledgebase.entity.Document;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -64,19 +65,14 @@ public class AiServiceClient {
         return restTemplate.postForObject(baseUrl + "/chat/rag", jsonEntity(body), AiChatResponse.class);
     }
 
-    public DocumentProcessResponse processDocument(
-            String filePath,
-            Integer kbId,
-            Long documentId,
-            String originalName
-    ) {
+    public DocumentProcessResponse processDocument(Document document) {
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("file_path", filePath);
-        body.put("kb_id", kbId);
-        body.put("document_id", documentId);
-        body.put("original_name", originalName);
+        body.put("file_path", document.getFilePath());
+        body.put("kb_id", document.getKbId());
+        body.put("document_id", document.getId());
+        body.put("original_name", document.getOriginalName());
         log.info("调用Python文档处理接口，知识库ID={}，文档ID={}，原始文件名={}",
-                kbId, documentId, originalName);
+                document.getKbId(), document.getId(), document.getOriginalName());
         return restTemplate.postForObject(baseUrl + "/documents/process", jsonEntity(body), DocumentProcessResponse.class);
     }
 

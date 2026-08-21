@@ -5,6 +5,7 @@ import org.example.aiknowledgebase.entity.Document;
 import org.example.aiknowledgebase.mapper.DocumentMapper;
 import org.example.aiknowledgebase.service.impl.DocumentServiceImpl;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -23,9 +24,21 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import org.mockito.ArgumentCaptor;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
 
 @ExtendWith(OutputCaptureExtension.class)
 class DocumentServiceImplTest {
+
+    @BeforeAll
+    static void initializeMyBatisEntityMetadata() {
+        TableInfoHelper.initTableInfo(
+                new MapperBuilderAssistant(new MybatisConfiguration(), "test"),
+                Document.class
+        );
+    }
 
     @TempDir
     Path uploadDir;
@@ -111,5 +124,53 @@ class DocumentServiceImplTest {
         ArgumentCaptor<Document> captor = ArgumentCaptor.forClass(Document.class);
         verify(documentMapper).insert(captor.capture());
         assertEquals("pending", captor.getValue().getStatus());
+    }
+
+    @Test
+    void claimsOwnedDocumentForProcessingWithConditionalUpdate() {
+        DocumentMapper documentMapper = mock(DocumentMapper.class);
+        KnowledgeBaseService knowledgeBaseService = mock(KnowledgeBaseService.class);
+        Document stored = new Document();
+        stored.setId(12L);
+        stored.setKbId(4L);
+        stored.setUserId(7L);
+        stored.setStatus("pending");
+        when(documentMapper.selectOne(any())).thenReturn(stored);
+        when(documentMapper.update(any(), any())).thenReturn(1);
+        DocumentServiceImpl service = new DocumentServiceImpl(
+                documentMapper, knowledgeBaseService, uploadDir.toString(), 20 * 1024 * 1024L
+        );
+
+        Document claimed = service.claimForProcessing(12L, 4L, 7L);
+
+        assertEquals("processing", claimed.getStatus());
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<LambdaUpdateWrapper<Document>> wrapperCaptor =
+                ArgumentCaptor.forClass(LambdaUpdateWrapper.class);
+        verify(documentMapper).update(org.mockito.ArgumentMatchers.isNull(), wrapperCaptor.capture());
+        LambdaUpdateWrapper<Document> updateWrapper = wrapperCaptor.getValue();
+        assertThat(updateWrapper.getSqlSegment()).contains("IS NULL");
+        assertThat(updateWrapper.getParamNameValuePairs().values())
+                .contains("pending", "completed", "failed", "processing", 0);
+    }
+
+    @Test
+    void rejectsProcessingClaimWhenConditionalUpdateAffectsNoRow() {
+        DocumentMapper documentMapper = mock(DocumentMapper.class);
+        KnowledgeBaseService knowledgeBaseService = mock(KnowledgeBaseService.class);
+        Document stored = new Document();
+        stored.setId(12L);
+        when(documentMapper.selectOne(any())).thenReturn(stored);
+        when(documentMapper.update(any(), any())).thenReturn(0);
+        DocumentServiceImpl service = new DocumentServiceImpl(
+                documentMapper, knowledgeBaseService, uploadDir.toString(), 20 * 1024 * 1024L
+        );
+
+        BusinessException exception = assertThrows(
+                BusinessException.class,
+                () -> service.claimForProcessing(12L, 4L, 7L)
+        );
+
+        assertEquals(409, exception.getStatus().value());
     }
 }
