@@ -29,7 +29,7 @@ from app.rag.loader import load_document
 from app.rag.prompt import build_rag_messages
 from app.rag.retriever import retrieve
 from app.rag.splitter import split_text
-from app.rag.store import collection_exists, store_chunks
+from app.rag.store import collection_exists, store_document_chunks
 
 
 # KNOWLEDGE_POINT: FastAPI 应用对象 - uvicorn 启动时会加载这个 app。
@@ -128,7 +128,13 @@ def process_document_pipeline(
             }
             for index, _ in enumerate(chunks)
         ]
-        store_chunks(kb_id=kb_id, chunks=chunks, embeddings=embeddings, metadatas=metadatas)
+        store_document_chunks(
+            kb_id=kb_id,
+            document_id=document_id,
+            chunks=chunks,
+            embeddings=embeddings,
+            metadatas=metadatas,
+        )
         return ProcessDocumentResponse(
             document_id=document_id,
             kb_id=kb_id,

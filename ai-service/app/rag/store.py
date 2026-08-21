@@ -6,6 +6,7 @@
 
 from app.config import get_settings
 from app.exceptions import DocumentInputException, VectorStoreException
+from chromadb.errors import NotFoundError
 
 
 def _collection_name(kb_id: int) -> str:
@@ -28,23 +29,61 @@ def _client():
         raise VectorStoreException("向量存储服务暂时不可用") from exc
 
 
-def store_chunks(kb_id: int, chunks: list[str], embeddings: list[list[float]], metadatas: list[dict]) -> None:
-    """
-    把文本块、向量和元数据写入 Chroma Collection。
+def store_document_chunks(
+    kb_id: int,
+    document_id: int,
+    chunks: list[str],
+    embeddings: list[list[float]],
+    metadatas: list[dict],
+) -> None:
+    """按文档稳定 ID 幂等写入，并删除本次重处理后多余的旧文本块。"""
 
-    KNOWLEDGE_POINT: Collection - 可以理解成向量库里的“一张表”，这里按 kb_id 隔离不同知识库。
-    """
+    if not (len(chunks) == len(embeddings) == len(metadatas)):
+        raise DocumentInputException("文本块、向量和元数据数量不一致")
 
-    if len(chunks) != len(embeddings):
-        raise DocumentInputException("文本块数量和向量数量不一致")
     try:
         collection = _client().get_or_create_collection(name=_collection_name(kb_id))
-        ids = [f"kb_{kb_id}_chunk_{index}" for index in range(len(chunks))]
-        collection.upsert(ids=ids, documents=chunks, embeddings=embeddings, metadatas=metadatas)
+        old_result = collection.get(where={"document_id": document_id}, include=[])
+        old_ids = set(old_result["ids"])
+
+        ids = [f"doc_{document_id}_chunk_{index}" for index in range(len(chunks))]
+        trusted_metadatas = [
+            {
+                **metadata,
+                "kb_id": kb_id,
+                "document_id": document_id,
+                "chunk_index": index,
+            }
+            for index, metadata in enumerate(metadatas)
+        ]
+        collection.upsert(
+            ids=ids,
+            documents=chunks,
+            embeddings=embeddings,
+            metadatas=trusted_metadatas,
+        )
+
+        stale_ids = list(old_ids - set(ids))
+        if stale_ids:
+            collection.delete(ids=stale_ids)
     except VectorStoreException:
         raise
     except Exception as exc:
-        raise VectorStoreException("向量写入失败") from exc
+        raise VectorStoreException("文档向量写入失败") from exc
+
+
+def delete_document_chunks(kb_id: int, document_id: int) -> None:
+    """只删除指定文档的向量，不影响同一知识库中的其他文档。"""
+
+    try:
+        collection = _client().get_collection(name=_collection_name(kb_id))
+        collection.delete(where={"document_id": document_id})
+    except NotFoundError:
+        return
+    except VectorStoreException:
+        raise
+    except Exception as exc:
+        raise VectorStoreException("文档向量删除失败") from exc
 
 
 def delete_collection(kb_id: int) -> None:
@@ -63,5 +102,9 @@ def collection_exists(kb_id: int) -> bool:
     try:
         _client().get_collection(name=name)
         return True
-    except Exception:
+    except NotFoundError:
         return False
+    except VectorStoreException:
+        raise
+    except Exception as exc:
+        raise VectorStoreException("向量存储服务暂时不可用") from exc

@@ -28,7 +28,7 @@ def build_rag_messages(question: str, references: list[dict]) -> list[dict[str, 
     context_parts = []
     for index, item in enumerate(references, start=1):      # enumerate()是Python内置函数，它会同时提供:  当前元素的序号；当前元素本身。
         metadata = item.get("metadata", {})
-        source = metadata.get("source", "unknown")
+        source = metadata.get("document_name", "unknown")
         chunk_index = metadata.get("chunk_index", "unknown")
         context_parts.append(
             f"[资料{index}] 来源: {source}, chunk: {chunk_index}\n{item['content']}"  # item["content"]：字段不存在会抛出 KeyError;  item.get("content", "")：字段不存在会返回空字符串。
