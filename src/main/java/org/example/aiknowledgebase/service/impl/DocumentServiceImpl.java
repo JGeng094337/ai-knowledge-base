@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import lombok.extern.slf4j.Slf4j;
 import org.example.aiknowledgebase.common.BusinessException;
 import org.example.aiknowledgebase.entity.Document;
+import org.example.aiknowledgebase.entity.DocumentStatus;
 import org.example.aiknowledgebase.mapper.DocumentMapper;
 import org.example.aiknowledgebase.service.DocumentService;
 import org.example.aiknowledgebase.service.KnowledgeBaseService;
@@ -71,6 +72,7 @@ public class DocumentServiceImpl implements DocumentService {
             doc.setFilePath(target.toString());
             doc.setFileSize(file.getSize());
             doc.setFileType(suffix);
+            doc.setStatus(DocumentStatus.PENDING.value());
             documentMapper.insert(doc);
             return doc;
         } catch (Exception e) {

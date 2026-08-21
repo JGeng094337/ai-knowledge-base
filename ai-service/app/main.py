@@ -81,23 +81,33 @@ class ProcessDocumentRequest(BaseModel):
 
     file_path: str = Field(..., min_length=1, description="Java 后端保存后的文档路径")
     kb_id: int = Field(..., ge=1, description="知识库 ID，用于隔离向量库 Collection")
+    document_id: int = Field(..., ge=1, description="MySQL 中可信的文档 ID")
+    original_name: str = Field(..., min_length=1, max_length=255, description="文档原始名称")
 
 
 class ProcessDocumentResponse(BaseModel):
     """文档处理接口响应 DTO。"""
 
-    kb_id: int
-    chunk_count: int
+    document_id: int = Field(..., ge=1)
+    kb_id: int = Field(..., ge=1)
+    chunk_count: int = Field(..., ge=1)
     status: Literal["completed"]
 
 
-def process_document_pipeline(file_path: str, kb_id: int) -> ProcessDocumentResponse:
+def process_document_pipeline(
+    file_path: str,
+    kb_id: int,
+    document_id: int,
+    original_name: str,
+) -> ProcessDocumentResponse:
     """
     串联“文档加载 -> 文本切分 -> 向量化 -> 入库”的完整流程。
 
     参数：
     - file_path：本地文档路径，支持 .txt、.md、.pdf。
     - kb_id：知识库 ID，不同知识库使用不同 Chroma Collection。
+    - document_id：MySQL 中的文档 ID，用于隔离同一知识库内的不同文档。
+    - original_name：对外可展示的原始文件名，不把服务器绝对路径写入向量元数据。
 
     返回：
     - ProcessDocumentResponse：包含处理的 chunk 数量和状态。
@@ -110,11 +120,21 @@ def process_document_pipeline(file_path: str, kb_id: int) -> ProcessDocumentResp
         chunks = split_text(text)
         embeddings = embed_texts(chunks)
         metadatas = [
-            {"kb_id": kb_id, "source": file_path, "chunk_index": index}
+            {
+                "kb_id": kb_id,
+                "document_id": document_id,
+                "document_name": original_name,
+                "chunk_index": index,
+            }
             for index, _ in enumerate(chunks)
         ]
         store_chunks(kb_id=kb_id, chunks=chunks, embeddings=embeddings, metadatas=metadatas)
-        return ProcessDocumentResponse(kb_id=kb_id, chunk_count=len(chunks), status="completed")
+        return ProcessDocumentResponse(
+            document_id=document_id,
+            kb_id=kb_id,
+            chunk_count=len(chunks),
+            status="completed",
+        )
     except AIServiceException:
         raise
     except Exception as exc:
@@ -222,7 +242,12 @@ def process_document(request: ProcessDocumentRequest) -> ProcessDocumentResponse
     Python 服务负责解析文档、切分文本、生成 Embedding 并写入 ChromaDB。
     """
 
-    return process_document_pipeline(file_path=request.file_path, kb_id=request.kb_id)
+    return process_document_pipeline(
+        file_path=request.file_path,
+        kb_id=request.kb_id,
+        document_id=request.document_id,
+        original_name=request.original_name,
+    )
 
 
 @app.post("/chat/stream")

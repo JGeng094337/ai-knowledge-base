@@ -18,7 +18,7 @@ import java.util.Map;
 public record AiChatResponse(
         /**
          * AI 服务返回的回答内容。
-         * 当前阶段是 mock 文本；后续会替换成大模型或 RAG 生成的回答。
+         * 当前由大模型或 RAG 链路生成。
          */
         String answer,
         /**

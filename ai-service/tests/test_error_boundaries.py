@@ -28,7 +28,7 @@ def test_pipeline_hides_unexpected_internal_message(monkeypatch):
     monkeypatch.setattr(main, "load_document", fail_loader)
 
     with pytest.raises(DocumentProcessException) as captured:
-        main.process_document_pipeline("ignored.txt", 4)
+        main.process_document_pipeline("ignored.txt", 4, 12, "ignored.txt")
 
     assert str(captured.value) == "文档处理失败"
     assert captured.value.__cause__ is internal_error

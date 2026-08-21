@@ -58,7 +58,12 @@ public class AiController {
         Long kbId = body.kbId().longValue();        //integer自动装箱成Long
         Document document = documentService.requireOwnedForProcessing(
                 body.documentId(), kbId, currentUserId(request));           //文档id/知识库id/用户id  资源归属校验+
-        return Result.success(aiServiceClient.processDocument(document.getFilePath(), body.kbId()));
+        return Result.success(aiServiceClient.processDocument(
+                document.getFilePath(),
+                body.kbId(),
+                document.getId(),
+                document.getOriginalName()
+        ));
     }
 
     @PostMapping("/chat/stream")

@@ -44,14 +44,16 @@ class AiControllerAuthorizationTest {
     @Test
     void documentProcessingForwardsOnlyDatabaseTrustedPath() {
         Document stored = new Document();
+        stored.setId(15L);
         stored.setFilePath("D:\\trusted\\stored.pdf");
+        stored.setOriginalName("stored.pdf");
         when(documentService.requireOwnedForProcessing(15L, 9L, 7L))
                 .thenReturn(stored);
 
         controller.processDocument(
                 new DocumentProcessRequest(15L, 9), requestFor(7L));
 
-        verify(client).processDocument("D:\\trusted\\stored.pdf", 9);
+        verify(client).processDocument("D:\\trusted\\stored.pdf", 9, 15L, "stored.pdf");
     }
 
     private HttpServletRequest requestFor(Long userId) {

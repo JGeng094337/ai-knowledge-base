@@ -6,11 +6,18 @@ import com.fasterxml.jackson.annotation.JsonProperty;
  * 文档处理接口响应 DTO。
  *
  * 对应 Python ProcessDocumentResponse 的字段：
+ * - document_id → documentId
  * - kb_id → kbId
  * - chunk_count → chunkCount
  * - status → status
  */
 public record DocumentProcessResponse(
+        /**
+         * MySQL 中的文档 ID，用于确认这次处理结果属于哪一条 Document 记录。
+         */
+        @JsonProperty("document_id")
+        Long documentId,
+
         /**
          * 知识库 ID。
          */

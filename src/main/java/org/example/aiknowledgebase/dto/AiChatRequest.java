@@ -2,6 +2,7 @@ package org.example.aiknowledgebase.dto;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Positive;
 
 /**
  * Java 后端接收聊天请求时使用的 DTO。
@@ -31,7 +32,8 @@ public record AiChatRequest(
          *
          * Java 字段名习惯用 kbId，Python 接口字段名使用 kb_id，
          * 所以这里用 @JsonProperty 做 JSON 字段名映射。
-         */
+        */
+        @Positive(message = "kb_id必须大于0")
         @JsonProperty("kb_id")
         Integer kbId
 ) {

@@ -15,6 +15,7 @@ class DocumentProcessResponseMappingTest {
     void mapsPythonSnakeCaseResponseToJavaRecord() throws Exception {
         String pythonJson = """
                 {
+                  "document_id": 12,
                   "kb_id": 999001,
                   "chunk_count": 2,
                   "status": "completed"
@@ -33,8 +34,9 @@ class DocumentProcessResponseMappingTest {
                 (DocumentProcessResponse) converter.read(
                         DocumentProcessResponse.class,
                         input
-                );
+        );
 
+        assertEquals(12L, response.documentId());
         assertEquals(999001, response.kbId());
         assertEquals(2, response.chunkCount());
         assertEquals("completed", response.status());

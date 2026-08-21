@@ -20,7 +20,9 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import org.mockito.ArgumentCaptor;
 
 @ExtendWith(OutputCaptureExtension.class)
 class DocumentServiceImplTest {
@@ -88,5 +90,26 @@ class DocumentServiceImplTest {
         assertThat(output)
                 .contains("上传补偿删除失败，目标路径=")
                 .contains("DirectoryNotEmptyException");
+    }
+
+    @Test
+    void createsDocumentWithPendingStatus() {
+        DocumentMapper documentMapper = mock(DocumentMapper.class);
+        KnowledgeBaseService knowledgeBaseService = mock(KnowledgeBaseService.class);
+        DocumentServiceImpl service = new DocumentServiceImpl(
+                documentMapper,
+                knowledgeBaseService,
+                uploadDir.toString(),
+                20 * 1024 * 1024L
+        );
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "notes.txt", "text/plain", "hello".getBytes()
+        );
+
+        service.create(file, 4L, 7L);
+
+        ArgumentCaptor<Document> captor = ArgumentCaptor.forClass(Document.class);
+        verify(documentMapper).insert(captor.capture());
+        assertEquals("pending", captor.getValue().getStatus());
     }
 }
