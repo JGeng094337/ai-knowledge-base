@@ -64,9 +64,12 @@ def test_delete_document_chunks_keeps_other_documents(tmp_path, monkeypatch):
     store.store_document_chunks(4, 12, *_chunks(2, "doc12"))
     store.store_document_chunks(4, 13, *_chunks(2, "doc13"))
 
-    store.delete_document_chunks(4, 12)
+    first_deleted_count = store.delete_document_chunks(4, 12)
+    second_deleted_count = store.delete_document_chunks(4, 12)
 
     collection = client.get_collection("kb_4")
+    assert first_deleted_count == 2
+    assert second_deleted_count == 0
     assert set(collection.get()["ids"]) == {"doc_13_chunk_0", "doc_13_chunk_1"}
 
 

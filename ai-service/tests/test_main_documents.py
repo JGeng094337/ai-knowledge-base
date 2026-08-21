@@ -74,3 +74,27 @@ def test_process_document_returns_trusted_contract(monkeypatch):
         "document_id": 12,
         "original_name": "document.txt",
     }
+
+
+def test_delete_document_vectors_is_idempotent(monkeypatch):
+    deleted_counts = iter([2, 0])
+
+    def fake_delete(kb_id, document_id):
+        assert kb_id == 4
+        assert document_id == 12
+        return next(deleted_counts)
+
+    monkeypatch.setattr(main, "delete_document_chunks", fake_delete, raising=False)
+
+    first = client.delete("/documents/12/vectors?kb_id=4")
+    second = client.delete("/documents/12/vectors?kb_id=4")
+
+    assert first.status_code == 200
+    assert first.json() == {
+        "document_id": 12,
+        "kb_id": 4,
+        "deleted_count": 2,
+        "status": "deleted",
+    }
+    assert second.status_code == 200
+    assert second.json()["deleted_count"] == 0

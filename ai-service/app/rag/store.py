@@ -72,14 +72,18 @@ def store_document_chunks(
         raise VectorStoreException("文档向量写入失败") from exc
 
 
-def delete_document_chunks(kb_id: int, document_id: int) -> None:
-    """只删除指定文档的向量，不影响同一知识库中的其他文档。"""
+def delete_document_chunks(kb_id: int, document_id: int) -> int:
+    """只删除指定文档的向量，并返回实际删除数量。"""
 
     try:
         collection = _client().get_collection(name=_collection_name(kb_id))
-        collection.delete(where={"document_id": document_id})
+        result = collection.get(where={"document_id": document_id}, include=[])
+        ids = result["ids"]
+        if ids:
+            collection.delete(ids=ids)
+        return len(ids)
     except NotFoundError:
-        return
+        return 0
     except VectorStoreException:
         raise
     except Exception as exc:

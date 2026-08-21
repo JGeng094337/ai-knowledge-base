@@ -16,7 +16,7 @@ import json
 from datetime import datetime, timezone
 from typing import Literal
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Path, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -29,7 +29,7 @@ from app.rag.loader import load_document
 from app.rag.prompt import build_rag_messages
 from app.rag.retriever import retrieve
 from app.rag.splitter import split_text
-from app.rag.store import collection_exists, store_document_chunks
+from app.rag.store import collection_exists, delete_document_chunks, store_document_chunks
 
 
 # KNOWLEDGE_POINT: FastAPI 应用对象 - uvicorn 启动时会加载这个 app。
@@ -92,6 +92,15 @@ class ProcessDocumentResponse(BaseModel):
     kb_id: int = Field(..., ge=1)
     chunk_count: int = Field(..., ge=1)
     status: Literal["completed"]
+
+
+class DeleteDocumentVectorsResponse(BaseModel):
+    """按文档删除向量的响应 DTO。"""
+
+    document_id: int = Field(..., ge=1)
+    kb_id: int = Field(..., ge=1)
+    deleted_count: int = Field(..., ge=0)
+    status: Literal["deleted"]
 
 
 def process_document_pipeline(
@@ -244,8 +253,9 @@ def process_document(request: ProcessDocumentRequest) -> ProcessDocumentResponse
     """
     文档处理接口。
 
-    Java 后端上传文件后，可以把保存后的 file_path 和 kb_id 传给这个接口，
-    Python 服务负责解析文档、切分文本、生成 Embedding 并写入 ChromaDB。
+    Java 后端完成资源归属校验后，把数据库中的可信文档标识、知识库标识、
+    保存路径和原始文件名传给该接口。Python负责解析、切分、生成Embedding，
+    并按document_id幂等写入ChromaDB。
     """
 
     return process_document_pipeline(
@@ -253,6 +263,23 @@ def process_document(request: ProcessDocumentRequest) -> ProcessDocumentResponse
         kb_id=request.kb_id,
         document_id=request.document_id,
         original_name=request.original_name,
+    )
+
+
+@app.delete(
+    "/documents/{document_id}/vectors",
+    response_model=DeleteDocumentVectorsResponse,
+)
+def delete_document_vectors(
+    document_id: int = Path(..., ge=1),
+    kb_id: int = Query(..., ge=1),
+) -> DeleteDocumentVectorsResponse:
+    deleted_count = delete_document_chunks(kb_id=kb_id, document_id=document_id)
+    return DeleteDocumentVectorsResponse(
+        document_id=document_id,
+        kb_id=kb_id,
+        deleted_count=deleted_count,
+        status="deleted",
     )
 
 
