@@ -102,12 +102,6 @@ public class DocumentServiceImpl implements DocumentService {
     }
 
     @Override
-    public void delete(Long id, Long userId) {
-        Document document = requireOwnedById(id, userId);
-        documentMapper.deleteById(document.getId());
-    }
-
-    @Override
     public Document requireOwnedForProcessing(Long documentId, Long kbId, Long userId) {
         if (documentId == null || kbId == null) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "documentId和kbId不能为空");
@@ -166,6 +160,72 @@ public class DocumentServiceImpl implements DocumentService {
                 .set(Document::getStatus, DocumentStatus.FAILED.value());
         if (documentMapper.update(null, wrapper) != 1) {
             throw new BusinessException(HttpStatus.CONFLICT, "文档处理失败状态更新失败");
+        }
+    }
+
+    @Override
+    public Document claimForDeletion(Long documentId, Long userId) {
+        Document document = requireOwnedById(documentId, userId);
+        LambdaUpdateWrapper<Document> wrapper = new LambdaUpdateWrapper<>();
+        wrapper.eq(Document::getId, documentId)
+                .eq(Document::getUserId, userId)
+                .eq(Document::getIsDeleted, 0)
+                .in(Document::getStatus,
+                        DocumentStatus.PENDING.value(),
+                        DocumentStatus.COMPLETED.value(),
+                        DocumentStatus.FAILED.value(),
+                        DocumentStatus.DELETE_FAILED.value())
+                .set(Document::getStatus, DocumentStatus.DELETING.value());
+        if (documentMapper.update(null, wrapper) != 1) {
+            throw new BusinessException(HttpStatus.CONFLICT, "文档正在处理、删除或当前状态不允许删除");
+        }
+        document.setStatus(DocumentStatus.DELETING.value());
+        return document;
+    }
+
+    @Override
+    public void deletePhysicalFile(Document document) {
+        if (document == null || document.getFilePath() == null || document.getFilePath().isBlank()) {
+            throw new BusinessException(HttpStatus.INTERNAL_SERVER_ERROR, "文档存储路径无效");
+        }
+
+        final Path target;
+        try {
+            target = Paths.get(document.getFilePath()).toAbsolutePath().normalize();
+        } catch (RuntimeException invalidPath) {
+            throw new BusinessException(HttpStatus.INTERNAL_SERVER_ERROR, "文档存储路径无效", invalidPath);
+        }
+        if (!target.startsWith(uploadDir)) {
+            throw new BusinessException(HttpStatus.INTERNAL_SERVER_ERROR, "文档存储路径超出允许目录");
+        }
+        try {
+            Files.deleteIfExists(target);
+        } catch (IOException ioFailure) {
+            throw new BusinessException(HttpStatus.INTERNAL_SERVER_ERROR, "文档物理文件删除失败", ioFailure);
+        }
+    }
+
+    @Override
+    public void completeDeletion(Long documentId) {
+        LambdaUpdateWrapper<Document> wrapper = new LambdaUpdateWrapper<>();
+        wrapper.eq(Document::getId, documentId)
+                .eq(Document::getStatus, DocumentStatus.DELETING.value())
+                .eq(Document::getIsDeleted, 0)
+                .set(Document::getIsDeleted, 1);
+        if (documentMapper.update(null, wrapper) != 1) {
+            throw new BusinessException(HttpStatus.CONFLICT, "文档逻辑删除状态更新失败");
+        }
+    }
+
+    @Override
+    public void failDeletion(Long documentId) {
+        LambdaUpdateWrapper<Document> wrapper = new LambdaUpdateWrapper<>();
+        wrapper.eq(Document::getId, documentId)
+                .eq(Document::getStatus, DocumentStatus.DELETING.value())
+                .eq(Document::getIsDeleted, 0)
+                .set(Document::getStatus, DocumentStatus.DELETE_FAILED.value());
+        if (documentMapper.update(null, wrapper) != 1) {
+            throw new BusinessException(HttpStatus.CONFLICT, "文档删除失败状态更新失败");
         }
     }
 

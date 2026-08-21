@@ -17,6 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -89,6 +91,70 @@ class DocumentLifecycleServiceImplTest {
 
         assertEquals(502, thrown.getStatus().value());
         verify(documentService).failProcessing(12L);
+    }
+
+    @Test
+    void deletesVectorsThenFileThenLogicalRecord() {
+        Document document = document(12L, 4L);
+        when(documentService.claimForDeletion(12L, 7L)).thenReturn(document);
+
+        lifecycle.deleteDocument(12L, 7L);
+
+        var order = inOrder(aiServiceClient, documentService);
+        order.verify(aiServiceClient).deleteDocumentVectors(12L, 4L);
+        order.verify(documentService).deletePhysicalFile(document);
+        order.verify(documentService).completeDeletion(12L);
+    }
+
+    @Test
+    void vectorDeletionFailureKeepsFileAndLogicalRecordForRetry() {
+        Document document = document(12L, 4L);
+        RuntimeException primary = new RuntimeException("python unavailable");
+        when(documentService.claimForDeletion(12L, 7L)).thenReturn(document);
+        org.mockito.Mockito.doThrow(primary)
+                .when(aiServiceClient).deleteDocumentVectors(12L, 4L);
+
+        RuntimeException thrown = assertThrows(
+                RuntimeException.class,
+                () -> lifecycle.deleteDocument(12L, 7L)
+        );
+
+        assertSame(primary, thrown);
+        verify(documentService).failDeletion(12L);
+        verify(documentService, never()).deletePhysicalFile(document);
+        verify(documentService, never()).completeDeletion(12L);
+    }
+
+    @Test
+    void physicalFileFailureDoesNotLogicallyDeleteDocument() {
+        Document document = document(12L, 4L);
+        RuntimeException primary = new RuntimeException("file locked");
+        when(documentService.claimForDeletion(12L, 7L)).thenReturn(document);
+        org.mockito.Mockito.doThrow(primary)
+                .when(documentService).deletePhysicalFile(document);
+
+        RuntimeException thrown = assertThrows(
+                RuntimeException.class,
+                () -> lifecycle.deleteDocument(12L, 7L)
+        );
+
+        assertSame(primary, thrown);
+        verify(aiServiceClient).deleteDocumentVectors(12L, 4L);
+        verify(documentService).failDeletion(12L);
+        verify(documentService, never()).completeDeletion(12L);
+    }
+
+    @Test
+    void retryFromDeleteFailedRepeatsIdempotentCleanupAndCompletes() {
+        Document document = document(12L, 4L);
+        document.setStatus("delete_failed");
+        when(documentService.claimForDeletion(12L, 7L)).thenReturn(document);
+
+        lifecycle.deleteDocument(12L, 7L);
+
+        verify(aiServiceClient).deleteDocumentVectors(12L, 4L);
+        verify(documentService).deletePhysicalFile(document);
+        verify(documentService).completeDeletion(12L);
     }
 
     static java.util.stream.Stream<DocumentProcessResponse> invalidResponses() {

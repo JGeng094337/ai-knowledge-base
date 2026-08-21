@@ -173,4 +173,78 @@ class DocumentServiceImplTest {
 
         assertEquals(409, exception.getStatus().value());
     }
+
+    @Test
+    void claimsDeleteFailedDocumentForDeletion() {
+        DocumentMapper documentMapper = mock(DocumentMapper.class);
+        KnowledgeBaseService knowledgeBaseService = mock(KnowledgeBaseService.class);
+        Document stored = new Document();
+        stored.setId(12L);
+        stored.setUserId(7L);
+        stored.setStatus("delete_failed");
+        when(documentMapper.selectOne(any())).thenReturn(stored);
+        when(documentMapper.update(any(), any())).thenReturn(1);
+        DocumentServiceImpl service = new DocumentServiceImpl(
+                documentMapper, knowledgeBaseService, uploadDir.toString(), 20 * 1024 * 1024L
+        );
+
+        Document claimed = service.claimForDeletion(12L, 7L);
+
+        assertEquals("deleting", claimed.getStatus());
+    }
+
+    @Test
+    void rejectsDeletionClaimWhenStateConflicts() {
+        DocumentMapper documentMapper = mock(DocumentMapper.class);
+        KnowledgeBaseService knowledgeBaseService = mock(KnowledgeBaseService.class);
+        Document stored = new Document();
+        stored.setId(12L);
+        when(documentMapper.selectOne(any())).thenReturn(stored);
+        when(documentMapper.update(any(), any())).thenReturn(0);
+        DocumentServiceImpl service = new DocumentServiceImpl(
+                documentMapper, knowledgeBaseService, uploadDir.toString(), 20 * 1024 * 1024L
+        );
+
+        BusinessException exception = assertThrows(
+                BusinessException.class,
+                () -> service.claimForDeletion(12L, 7L)
+        );
+
+        assertEquals(409, exception.getStatus().value());
+    }
+
+    @Test
+    void deletesOnlyPhysicalFileInsideUploadDirectory() throws Exception {
+        DocumentServiceImpl service = new DocumentServiceImpl(
+                mock(DocumentMapper.class), mock(KnowledgeBaseService.class),
+                uploadDir.toString(), 20 * 1024 * 1024L
+        );
+        Path storedFile = Files.writeString(uploadDir.resolve("stored.txt"), "content");
+        Document document = new Document();
+        document.setFilePath(storedFile.toString());
+
+        service.deletePhysicalFile(document);
+
+        assertEquals(false, Files.exists(storedFile));
+    }
+
+    @Test
+    void rejectsPhysicalFilePathOutsideUploadDirectory() throws Exception {
+        DocumentServiceImpl service = new DocumentServiceImpl(
+                mock(DocumentMapper.class), mock(KnowledgeBaseService.class),
+                uploadDir.toString(), 20 * 1024 * 1024L
+        );
+        Path outsideFile = Files.createTempFile("outside-document", ".txt");
+        Document document = new Document();
+        document.setFilePath(outsideFile.toString());
+
+        BusinessException exception = assertThrows(
+                BusinessException.class,
+                () -> service.deletePhysicalFile(document)
+        );
+
+        assertEquals(500, exception.getStatus().value());
+        assertEquals(true, Files.exists(outsideFile));
+        Files.deleteIfExists(outsideFile);
+    }
 }

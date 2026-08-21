@@ -23,12 +23,6 @@ public interface DocumentService {
      */
     Page<Document> listByKbId(Long kbId, Long userId, int page, int size);
 
-    /**
-     * 逻辑删除
-     * @param id
-     */
-    void delete(Long id, Long userId);
-
     Document requireOwnedForProcessing(Long documentId, Long kbId, Long userId);
 
     Document claimForProcessing(Long documentId, Long kbId, Long userId);
@@ -36,4 +30,12 @@ public interface DocumentService {
     void completeProcessing(Long documentId, int chunkCount);
 
     void failProcessing(Long documentId);
+
+    Document claimForDeletion(Long documentId, Long userId);
+
+    void deletePhysicalFile(Document document);
+
+    void completeDeletion(Long documentId);
+
+    void failDeletion(Long documentId);
 }

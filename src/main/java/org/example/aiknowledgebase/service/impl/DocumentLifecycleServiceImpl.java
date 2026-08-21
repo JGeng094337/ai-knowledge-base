@@ -41,6 +41,23 @@ public class DocumentLifecycleServiceImpl implements DocumentLifecycleService {
         }
     }
 
+    @Override
+    public void deleteDocument(Long documentId, Long userId) {
+        Document document = documentService.claimForDeletion(documentId, userId);
+        try {
+            aiServiceClient.deleteDocumentVectors(document.getId(), document.getKbId());
+            documentService.deletePhysicalFile(document);
+            documentService.completeDeletion(documentId);
+        } catch (RuntimeException primaryFailure) {
+            try {
+                documentService.failDeletion(documentId);
+            } catch (RuntimeException stateFailure) {
+                log.error("文档删除失败状态回写异常，文档ID={}", documentId, stateFailure);
+            }
+            throw primaryFailure;
+        }
+    }
+
     private void validateResponse(Document document, DocumentProcessResponse response) {
         boolean valid = response != null
                 && Objects.equals(document.getId(), response.documentId())

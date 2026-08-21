@@ -76,6 +76,15 @@ public class AiServiceClient {
         return restTemplate.postForObject(baseUrl + "/documents/process", jsonEntity(body), DocumentProcessResponse.class);
     }
 
+    public void deleteDocumentVectors(Long documentId, Long kbId) {
+        log.info("调用Python文档向量删除接口，知识库ID={}，文档ID={}", kbId, documentId);
+        restTemplate.delete(
+                baseUrl + "/documents/{documentId}/vectors?kb_id={kbId}",
+                documentId,
+                kbId
+        );
+    }
+
     /**
      * 流式聊天接口：Java 作为中转层，把 Python SSE 流转发给前端。
      *
