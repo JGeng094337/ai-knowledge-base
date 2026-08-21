@@ -77,7 +77,7 @@ public class DocumentServiceImpl implements DocumentService {
             try {
                 Files.deleteIfExists(target);
             } catch (IOException cleanupFailure) {
-                log.error("Upload compensation delete failed, target={}", target, cleanupFailure);
+                log.error("上传补偿删除失败，目标路径={}", target, cleanupFailure);
             }
             if (e instanceof BusinessException businessException) {
                 throw businessException;

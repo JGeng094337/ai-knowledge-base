@@ -53,6 +53,6 @@ def test_server_error_log_retains_original_exception(caplog):
 
     record = next(
         item for item in caplog.records
-        if item.getMessage() == "Vector store operation failed"
+        if item.getMessage() == "向量存储操作失败"
     )
     assert isinstance(record.exc_info[1], VectorStoreException)

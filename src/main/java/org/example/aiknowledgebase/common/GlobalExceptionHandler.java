@@ -22,9 +22,9 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<Result<Void>> handleBusiness(BusinessException e) {
         if (e.getStatus().is5xxServerError()) {
-            log.error("Business operation failed: {}", e.getMessage(), e);
+            log.error("业务操作失败：{}", e.getMessage(), e);
         } else {
-            log.warn("Business request rejected: {}", e.getMessage());
+            log.warn("业务请求被拒绝：{}", e.getMessage());
         }
         return error(e.getStatus(), e.getMessage());
     }
@@ -78,13 +78,13 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<Result<Void>> handleIllegalArgument(IllegalArgumentException e) {
-        log.warn("Invalid request: {}", e.getMessage());
+        log.warn("请求参数非法：{}", e.getMessage());
         return error(HttpStatus.BAD_REQUEST, e.getMessage());
     }
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Result<Void>> handleException(Exception e) {
-        log.error("Unhandled server error", e);
+        log.error("未处理的服务器异常", e);
         return error(HttpStatus.INTERNAL_SERVER_ERROR, "服务器内部错误");
     }
 
