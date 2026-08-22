@@ -7,9 +7,14 @@ KNOWLEDGE_POINT: LLM API 调用 - messages 通常由 system/user/assistant 多�
 """
 
 from collections.abc import Generator
+import logging
+import time
 
 from app.config import get_settings
 from app.exceptions import LLMAPIException
+
+
+logger = logging.getLogger(__name__)
 
 
 class LLMClient:
@@ -40,6 +45,7 @@ class LLMClient:
         - str：模型生成的完整回答。
         """
 
+        started = time.perf_counter()
         try:
             response = self._client().chat.completions.create(
                 model=self.model_name,
@@ -50,6 +56,12 @@ class LLMClient:
             return content or ""
         except Exception as exc:
             raise LLMAPIException(f"LLM API 调用失败：{exc}") from exc
+        finally:
+            logger.info(
+                "LLM阶段完成，阶段=%s，耗时毫秒=%.2f",
+                "llm_non_stream_total",
+                (time.perf_counter() - started) * 1000,
+            )
 
     def chat_stream(self, messages: list[dict[str, str]]) -> Generator[str, None, None]:
         """
@@ -58,6 +70,8 @@ class LLMClient:
         当前里程碑先保留能力，不在接口中启用。
         """
 
+        started = time.perf_counter()
+        first_event_logged = False
         try:
             stream = self._client().chat.completions.create(
                 model=self.model_name,
@@ -66,9 +80,22 @@ class LLMClient:
                 stream=True,
             )
             for event in stream:
+                if not first_event_logged:
+                    logger.info(
+                        "LLM阶段完成，阶段=%s，耗时毫秒=%.2f",
+                        "llm_stream_first_event",
+                        (time.perf_counter() - started) * 1000,
+                    )
+                    first_event_logged = True
                 delta = event.choices[0].delta.content
                 if delta:
                     yield delta
         except Exception as exc:
             raise LLMAPIException(f"LLM 流式调用失败：{exc}") from exc
+        finally:
+            logger.info(
+                "LLM阶段完成，阶段=%s，耗时毫秒=%.2f",
+                "llm_stream_total",
+                (time.perf_counter() - started) * 1000,
+            )
 
