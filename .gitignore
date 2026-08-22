@@ -48,3 +48,6 @@ ai-service/**/*.py[cod]
 uploads/
 chroma_data/
 *.log
+
+### Local worktrees ###
+.worktrees/
