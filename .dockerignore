@@ -1,0 +1,8 @@
+.git
+.worktrees
+.idea
+.env
+ai-service
+uploads
+target/*
+!target/*.jar

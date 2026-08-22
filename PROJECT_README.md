@@ -125,11 +125,13 @@ mvnw.cmd spring-boot:run
 mvnw.cmd -DskipTests package
 ```
 
-将根目录 `.env.example` 复制为 `.env` 并替换占位值，同时确认 `ai-service/.env` 已存在，然后启动：
+将根目录 `.env.example` 复制为 `.env` 并替换占位值。Compose统一从根目录环境变量向Java和Python传值；`ai-service/.env`只用于Python本地直跑，不是Compose前置条件。首次启动空MySQL卷时，`docker/mysql/init.sql`会自动创建五张业务表。
 
 ```bash
 docker compose up --build
 ```
+
+Compose使用四个命名卷：`mysql_data`、`shared_uploads`、`chroma_data`和`huggingface_cache`。普通`docker compose down`只移除容器与网络，重建后MySQL、上传文件、向量和模型缓存仍保留；只有明确执行`docker compose down -v`才会删除这些卷。
 
 服务端口：
 
@@ -137,7 +139,7 @@ docker compose up --build
 | --- | --- |
 | Java Spring Boot | http://127.0.0.1:8080 |
 | Python FastAPI | 仅 Compose 内网 `ai-service:8000`，避免绕过 Java 鉴权 |
-| MySQL | 仅宿主机回环地址 127.0.0.1:3306 |
+| MySQL | 仅宿主机回环地址 `127.0.0.1:${MYSQL_HOST_PORT:-3306}`；容器内固定使用 `mysql:3306` |
 
 ## API 接口清单
 
@@ -161,6 +163,7 @@ docker compose up --build
 | 对话 | POST | `/api/conversations` | 创建对话 | 是 |
 | 对话 | GET | `/api/conversations` | 当前用户对话列表 | 是 |
 | 对话 | GET | `/api/conversations/{id}` | 对话详情，含消息列表 | 是 |
+| 对话 | POST | `/api/conversations/{id}/chat` | 服务端装载历史并通过LangGraph生成、成对保存消息 | 是 |
 | 对话 | DELETE | `/api/conversations/{id}` | 删除对话 | 是 |
 | 消息 | POST | `/api/messages` | 追加消息 | 是 |
 | 消息 | GET | `/api/messages/conversation/{conversationId}` | 查询对话消息列表 | 是 |
@@ -168,6 +171,7 @@ docker compose up --build
 | Python AI | POST | `/chat` | LLM/RAG 非流式问答 | Java 内部调用 |
 | Python AI | POST | `/chat/rag` | RAG 问答 | Java 内部调用 |
 | Python AI | POST | `/chat/stream` | SSE 流式问答 | Java 内部调用 |
+| Python AI | POST | `/agent/chat` | 执行compiled LangGraph的对话内非流式问答 | Java 内部调用 |
 | Python AI | POST | `/documents/process` | 文档切分、Embedding、入库 | Java 内部调用 |
 | Python AI | DELETE | `/documents/{document_id}/vectors?kb_id={kb_id}` | 按文档幂等删除向量 | Java 内部调用 |
 
@@ -206,9 +210,10 @@ Document 当前使用六种状态：
 
 ## 当前真实边界
 
-- LangGraph图已经构建和编译，但当前HTTP入口没有执行 `compiled_graph.invoke()`；SSE入口只复用 `prepare_stream_context()` 做确定性问候/RAG分流，不能描述为完整Agent运行时。
-- Conversation与Message能够持久化和查询，但历史消息尚未自动装入AI请求链。
-- Java对Python非2xx响应的最终错误映射、连接/读取超时、SSE中途错误与提前EOF、Compose最终启动验证保留到阶段3完成。
+- 对话内非流式API已经通过Python `/agent/chat`执行`compiled_graph.invoke()`，并由服务端自动装入最近20条可信历史；当前图仍是确定性条件路由，不是会自主循环选择工具的完整ReAct Agent。
+- Java已区分Python 400/502/503、连接失败与读取超时；SSE只有明确收到`[DONE]`且此前无error才成功，流内error和提前EOF都会发出命名error事件。
+- Compose已验证空卷建表、Python健康依赖、共享上传目录以及MySQL/Chroma/模型缓存重建持久化。Java没有单独的容器内健康检查；验证时通过公开的`/api/ai/health`确认Java到Python链路。
+- 外部DeepSeek全链冷/热计时没有在阶段3性能实验中重复执行；已验证的是本地Embedding/Chroma分段耗时，不能冒充真实LLM耗时。
 - 当前删除编排跨越MySQL、Chroma和文件系统，不是单个数据库事务；通过显式状态与幂等重试收敛，不能宣称具备强事务一致性。
 
 ## 目录结构

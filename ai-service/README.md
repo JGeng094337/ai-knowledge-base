@@ -11,6 +11,8 @@ cd D:\Learn\demo-ai-Agent\ai-knowledge-base\ai-service
 
 主要环境变量见 `.env.example`。本地默认Chroma目录为 `./chroma_data`，运行前需要配置有效的LLM API参数。
 
+Compose运行时不挂载源码目录，而是使用`ai-service/Dockerfile`构建镜像；上传目录挂载到`/data/uploads`，Chroma挂载到`/data/chroma`，Hugging Face模型缓存挂载到`/data/huggingface`。镜像明确安装CPU版Torch，避免为本地Embedding拉入无用的CUDA运行库。
+
 ## 内部接口
 
 | 方法 | 路径 | 作用 |
@@ -21,6 +23,7 @@ cd D:\Learn\demo-ai-Agent\ai-knowledge-base\ai-service
 | POST | `/chat` | 普通聊天或按 `kb_id` 进入RAG |
 | POST | `/chat/rag` | 强制RAG问答 |
 | POST | `/chat/stream` | SSE流式问答 |
+| POST | `/agent/chat` | 通过compiled LangGraph处理有序历史与当前问题 |
 
 文档处理请求由Java在完成JWT与资源归属校验后构造：
 
@@ -60,10 +63,10 @@ cd D:\Learn\demo-ai-Agent\ai-knowledge-base\ai-service
 .\.venv\Scripts\python.exe -m compileall -q app tests
 ```
 
-阶段2.5的自动化回归结果为15项pytest通过，`compileall`通过。该结果证明受控测试场景，不替代真实Java/MySQL/文件/Chroma联调。
+阶段3最新自动化回归为26项pytest通过，`compileall`通过。Compose还通过正式Java接口完成了空卷注册、知识库创建、上传、Python处理和Chroma写入，并在容器重建后核对MySQL、文件、向量与模型缓存仍存在。
 
 ## Agent真实边界
 
-`app/agent/graph.py`中已经构建并编译LangGraph路由图，但当前FastAPI HTTP入口没有调用 `compiled_graph.invoke()`。`/chat/stream`只调用 `prepare_stream_context()`，手动判断是否需要RAG并准备messages。因此当前实现是确定性路由骨架，不是已经接入HTTP主链的完整LangGraph Agent。
+`/agent/chat`已经执行`compiled_graph.invoke()`，供Java对话内问答API传入服务端可信、有界历史。`/chat/stream`仍使用`prepare_stream_context()`组织流式上下文。两者都是确定性问候/RAG条件分流，不应描述成完整ReAct Agent。
 
-Java对Python非2xx响应、连接与读取超时、SSE中途错误和提前EOF的统一治理，以及Compose最终验证，保留到阶段3。
+Java已完成Python非2xx、连接与读取超时映射，以及SSE流内错误和提前EOF治理。性能日志不会记录Prompt、问题、文档正文、回答或token。

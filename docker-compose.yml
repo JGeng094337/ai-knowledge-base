@@ -8,9 +8,10 @@ services:
       MYSQL_DATABASE: ai_knowledge_base
       TZ: Asia/Shanghai
     ports:
-      - "127.0.0.1:3306:3306"
+      - "127.0.0.1:${MYSQL_HOST_PORT:-3306}:3306"
     volumes:
       - mysql_data:/var/lib/mysql
+      - ./docker/mysql/init.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$${MYSQL_ROOT_PASSWORD}"]
       interval: 10s
@@ -27,7 +28,7 @@ services:
       mysql:
         condition: service_healthy
       ai-service:
-        condition: service_started
+        condition: service_healthy
     environment:
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/ai_knowledge_base?serverTimezone=Asia/Shanghai&useUnicode=true&characterEncoding=utf-8&allowPublicKeyRetrieval=true&useSSL=false
       SPRING_DATASOURCE_USERNAME: root
@@ -35,8 +36,13 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       JWT_EXPIRATION_MS: ${JWT_EXPIRATION_MS:-3600000}
       AI_SERVICE_BASE_URL: http://ai-service:8000
+      AI_SERVICE_CONNECT_TIMEOUT_MS: ${AI_SERVICE_CONNECT_TIMEOUT_MS:-3000}
+      AI_SERVICE_READ_TIMEOUT_MS: ${AI_SERVICE_READ_TIMEOUT_MS:-120000}
+      UPLOAD_DIR: /data/uploads
     ports:
       - "8080:8080"
+    volumes:
+      - shared_uploads:/data/uploads
 
   ai-service:
     build:
@@ -44,13 +50,27 @@ services:
       dockerfile: Dockerfile
     container_name: ai-kb-python
     restart: unless-stopped
-    env_file:
-      - ./ai-service/.env
+    environment:
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com}
+      LLM_MODEL: ${LLM_MODEL:-deepseek-v4-flash}
+      CHROMA_PERSIST_DIR: /data/chroma
+      HF_HOME: /data/huggingface
     expose:
       - "8000"
     volumes:
-      # KNOWLEDGE_POINT：挂载 ai-service 目录后，本地代码修改能直接反映到容器中，适合开发阶段。
-      - ./ai-service:/app
+      - shared_uploads:/data/uploads
+      - chroma_data:/data/chroma
+      - huggingface_cache:/data/huggingface
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
 
 volumes:
   mysql_data:
+  shared_uploads:
+  chroma_data:
+  huggingface_cache:
