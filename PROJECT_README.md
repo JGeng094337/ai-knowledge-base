@@ -169,6 +169,47 @@ docker compose up --build
 | Python AI | POST | `/chat/rag` | RAG 问答 | Java 内部调用 |
 | Python AI | POST | `/chat/stream` | SSE 流式问答 | Java 内部调用 |
 | Python AI | POST | `/documents/process` | 文档切分、Embedding、入库 | Java 内部调用 |
+| Python AI | DELETE | `/documents/{document_id}/vectors?kb_id={kb_id}` | 按文档幂等删除向量 | Java 内部调用 |
+
+## 文档处理与删除生命周期
+
+文档入库采用两步流程，上传成功不等于已经完成向量化：
+
+1. `POST /api/documents/upload` 保存物理文件并创建 MySQL `document` 记录，初始状态为 `pending`。
+2. `POST /api/ai/documents/process` 只接收当前用户可见的 `document_id + kb_id`。Java 校验用户、知识库和文档归属后，从数据库取得可信 `file_path` 与 `original_name`，再调用 Python 内部接口。
+
+Java 调用 Python `/documents/process` 的内部请求契约为：
+
+```json
+{
+  "document_id": 12,
+  "kb_id": 4,
+  "file_path": "服务器内部文件路径",
+  "original_name": "example.txt"
+}
+```
+
+客户端不能提交 `file_path`。Python 使用稳定 ID `doc_{document_id}_chunk_{chunk_index}` 写入 Chroma；同一文档重试时执行 `upsert`，并删除本次缩短后遗留的旧尾块，因此不会因重试追加重复向量。Chroma metadata 只保留 `kb_id`、`document_id`、`document_name` 与 `chunk_index`，不保存服务器绝对路径。
+
+Document 当前使用六种状态：
+
+| 状态 | 含义 |
+| --- | --- |
+| `pending` | 文件已上传，尚未处理 |
+| `processing` | 已抢占处理权，正在调用 Python |
+| `completed` | 处理完成，`chunk_count` 已回写 |
+| `failed` | 处理失败，允许重试 |
+| `deleting` | 已抢占删除权，正在清理跨资源数据 |
+| `delete_failed` | 删除未全部完成，允许幂等重试 |
+
+删除文档时，Java依次执行：按 `document_id` 删除 Chroma 向量、删除上传目录内的物理文件、将 MySQL 记录逻辑删除。Python的零删除结果和Java的 `Files.deleteIfExists()`都视为目标已满足，使部分成功后的重试能够继续收敛。物理路径在删除前会规范化并校验必须位于上传目录内。
+
+## 当前真实边界
+
+- LangGraph图已经构建和编译，但当前HTTP入口没有执行 `compiled_graph.invoke()`；SSE入口只复用 `prepare_stream_context()` 做确定性问候/RAG分流，不能描述为完整Agent运行时。
+- Conversation与Message能够持久化和查询，但历史消息尚未自动装入AI请求链。
+- Java对Python非2xx响应的最终错误映射、连接/读取超时、SSE中途错误与提前EOF、Compose最终启动验证保留到阶段3完成。
+- 当前删除编排跨越MySQL、Chroma和文件系统，不是单个数据库事务；通过显式状态与幂等重试收敛，不能宣称具备强事务一致性。
 
 ## 目录结构
 
