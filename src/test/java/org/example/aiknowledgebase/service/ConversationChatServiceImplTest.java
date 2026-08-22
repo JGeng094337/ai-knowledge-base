@@ -1,6 +1,7 @@
 package org.example.aiknowledgebase.service;
 
 import org.example.aiknowledgebase.client.AiServiceClient;
+import org.example.aiknowledgebase.common.BusinessException;
 import org.example.aiknowledgebase.dto.AgentChatRequest;
 import org.example.aiknowledgebase.dto.AgentChatResponse;
 import org.example.aiknowledgebase.dto.SavedMessagePair;
@@ -8,8 +9,11 @@ import org.example.aiknowledgebase.entity.Conversation;
 import org.example.aiknowledgebase.entity.Message;
 import org.example.aiknowledgebase.service.impl.ConversationChatServiceImpl;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
+import org.springframework.http.HttpStatus;
 
 import java.util.List;
 import java.util.Map;
@@ -17,6 +21,8 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -82,6 +88,20 @@ class ConversationChatServiceImplTest {
 
         assertEquals("python unavailable", thrown.getMessage());
         verify(messageService, never()).saveExchange(any(), any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {400, 502, 503, 504})
+    void downstreamFailureNeverPersistsMessages(int status) {
+        when(conversationService.requireOwnedById(12L, 7L)).thenReturn(conversation(12L, 7L, 5L));
+        when(messageService.listRecent(12L, 20)).thenReturn(List.of());
+        when(aiServiceClient.agentChat(any())).thenThrow(
+                new BusinessException(HttpStatus.valueOf(status), "downstream failed")
+        );
+
+        assertThrows(BusinessException.class, () -> service.chat(12L, 7L, "question"));
+
+        verify(messageService, never()).saveExchange(anyLong(), anyString(), anyString());
     }
 
     private Conversation conversation(Long id, Long userId, Long kbId) {
