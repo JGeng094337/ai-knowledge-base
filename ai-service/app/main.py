@@ -22,6 +22,7 @@ from pydantic import BaseModel, Field
 
 from app.exceptions import AIServiceException, DocumentProcessException
 from app.agent.graph import prepare_stream_context
+from app.agent.router import router as agent_router
 from app.llm.client import LLMClient
 from app.middleware import register_exception_handlers
 from app.rag.embedder import embed_texts
@@ -35,6 +36,7 @@ from app.rag.store import collection_exists, delete_document_chunks, store_docum
 # KNOWLEDGE_POINT: FastAPI 应用对象 - uvicorn 启动时会加载这个 app。
 app = FastAPI(title="AI Knowledge Base Service", version="0.2.0")
 register_exception_handlers(app)
+app.include_router(agent_router, prefix="/agent", tags=["agent"])
 
 
 class HealthResponse(BaseModel):

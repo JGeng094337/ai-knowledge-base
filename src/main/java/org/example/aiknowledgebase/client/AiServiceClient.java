@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.example.aiknowledgebase.dto.AiChatRequest;
 import org.example.aiknowledgebase.dto.AiChatResponse;
 import org.example.aiknowledgebase.dto.AiHealthResponse;
+import org.example.aiknowledgebase.dto.AgentChatRequest;
+import org.example.aiknowledgebase.dto.AgentChatResponse;
 import org.example.aiknowledgebase.dto.DocumentProcessResponse;
 import org.example.aiknowledgebase.entity.Document;
 import org.slf4j.Logger;
@@ -63,6 +65,17 @@ public class AiServiceClient {
         Map<String, Object> body = toBodyMap(request);
         log.info("[AiServiceClient] 调 Python /chat/rag, body={}", body);
         return restTemplate.postForObject(baseUrl + "/chat/rag", jsonEntity(body), AiChatResponse.class);
+    }
+
+    /** 调用由 LangGraph 编排的内部非流式问答接口。 */
+    public AgentChatResponse agentChat(AgentChatRequest request) {
+        log.info("[AiServiceClient] 调 Python /agent/chat, messageCount={}, kbId={}",
+                request.messages().size(), request.kbId());
+        return restTemplate.postForObject(
+                baseUrl + "/agent/chat",
+                jsonEntity(request),
+                AgentChatResponse.class
+        );
     }
 
     public DocumentProcessResponse processDocument(Document document) {
@@ -157,7 +170,7 @@ public class AiServiceClient {
     }
 
     /** 包装成 JSON 请求体 */
-    private HttpEntity<Map<String, Object>> jsonEntity(Map<String, Object> body) {
+    private <T> HttpEntity<T> jsonEntity(T body) {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
         return new HttpEntity<>(body, headers);

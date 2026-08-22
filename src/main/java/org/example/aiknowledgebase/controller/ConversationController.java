@@ -4,11 +4,13 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.example.aiknowledgebase.common.Result;
+import org.example.aiknowledgebase.dto.ConversationChatRequest;
+import org.example.aiknowledgebase.dto.ConversationChatResponse;
 import org.example.aiknowledgebase.dto.ConversationCreateRequest;
 import org.example.aiknowledgebase.dto.ConversationDetailResponse;
 import org.example.aiknowledgebase.entity.Conversation;
+import org.example.aiknowledgebase.service.ConversationChatService;
 import org.example.aiknowledgebase.service.ConversationService;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -31,8 +33,14 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/conversations")
 public class ConversationController {
 
-    @Autowired
-    private ConversationService conversationService;
+    private final ConversationService conversationService;
+    private final ConversationChatService conversationChatService;
+
+    public ConversationController(ConversationService conversationService,
+                                  ConversationChatService conversationChatService) {
+        this.conversationService = conversationService;
+        this.conversationChatService = conversationChatService;
+    }
 
     /**
      * 创建对话。
@@ -73,6 +81,23 @@ public class ConversationController {
     public Result<ConversationDetailResponse> detail(@PathVariable Long id, HttpServletRequest request) {
         Long userId = getCurrentUserId(request);
         return Result.success(conversationService.getDetail(id, userId));
+    }
+
+    /**
+     * 在指定对话中发送当前用户的一条问题。
+     *
+     * 对话归属、可信知识库、历史消息和AI回答持久化均由业务层处理。
+     */
+    @PostMapping("/{id}/chat")
+    public Result<ConversationChatResponse> chat(
+            @PathVariable Long id,
+            @Valid @RequestBody ConversationChatRequest body,
+            HttpServletRequest request) {
+        return Result.success(conversationChatService.chat(
+                id,
+                getCurrentUserId(request),
+                body.message()
+        ));
     }
 
     /**

@@ -63,7 +63,7 @@ public class ConversationServiceImpl implements ConversationService {
 
     @Override
     public ConversationDetailResponse getDetail(Long id, Long userId) {
-        Conversation conversation = getOwnedConversation(id, userId);
+        Conversation conversation = requireOwnedById(id, userId);
 
         LambdaQueryWrapper<Message> messageWrapper = new LambdaQueryWrapper<>();
         messageWrapper.eq(Message::getConversationId, id)
@@ -81,7 +81,7 @@ public class ConversationServiceImpl implements ConversationService {
     @Transactional
     public void delete(Long id, Long userId) {
         // 先校验归属，再执行逻辑删除。否则用户只要猜到 id，就可能删除别人数据。
-        getOwnedConversation(id, userId);
+        requireOwnedById(id, userId);
         LambdaQueryWrapper<Message> messageWrapper = new LambdaQueryWrapper<>();
         messageWrapper.eq(Message::getConversationId, id);
         messageMapper.delete(messageWrapper);
@@ -97,7 +97,8 @@ public class ConversationServiceImpl implements ConversationService {
      * 所以这里同时加 id 和 userId 两个条件。
      * </p>
      */
-    private Conversation getOwnedConversation(Long id, Long userId) {
+    @Override
+    public Conversation requireOwnedById(Long id, Long userId) {
         LambdaQueryWrapper<Conversation> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(Conversation::getId, id)
                 .eq(Conversation::getUserId, userId);

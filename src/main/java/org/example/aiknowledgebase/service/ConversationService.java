@@ -26,6 +26,11 @@ public interface ConversationService {
     ConversationDetailResponse getDetail(Long id, Long userId);
 
     /**
+     * 查询属于当前登录用户的对话，不存在或无权访问时统一返回404。
+     */
+    Conversation requireOwnedById(Long id, Long userId);
+
+    /**
      * 删除当前用户自己的对话。
      */
     void delete(Long id, Long userId);

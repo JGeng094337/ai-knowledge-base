@@ -21,6 +21,7 @@ class AgentState(TypedDict):
     kb_id: int | None
     context: list[dict]
     final_answer: str
+    model: str
 
 
 SIMPLE_GREETING_KEYWORDS = {"你好", "您好", "hello", "hi", "嗨", "早上好", "晚上好"}
@@ -89,11 +90,18 @@ def generate_node(state: AgentState) -> AgentState:
 
     llm = LLMClient()
     if state.get("context"):
-        messages = build_rag_messages(question=_last_user_message(state), references=state["context"])
+        rag_messages = build_rag_messages(
+            question=_last_user_message(state),
+            references=state["context"],
+        )
+        messages = [rag_messages[0], *state["messages"][:-1], rag_messages[-1]]
     else:
-        messages = state["messages"]
+        messages = [
+            {"role": "system", "content": "你是一个简洁、准确的 AI 助手。"},
+            *state["messages"],
+        ]
     final_answer = llm.chat(messages)
-    return {**state, "final_answer": final_answer}
+    return {**state, "final_answer": final_answer, "model": llm.model_name}
 
 
 def _route_after_router(state: AgentState) -> Literal["retrieve", "generate"]:
@@ -154,6 +162,7 @@ def prepare_stream_context(message: str, kb_id: int | None) -> tuple[list[dict],
         "kb_id": kb_id,
         "context": [],
         "final_answer": "",
+        "model": "",
     }
     if should_use_rag(state):
         state = retrieve_node(state)
