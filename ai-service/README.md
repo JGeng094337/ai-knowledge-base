@@ -63,10 +63,10 @@ Compose运行时不挂载源码目录，而是使用`ai-service/Dockerfile`构�
 .\.venv\Scripts\python.exe -m compileall -q app tests
 ```
 
-阶段3最新自动化回归为26项pytest通过，`compileall`通过。Compose还通过正式Java接口完成了空卷注册、知识库创建、上传、Python处理和Chroma写入，并在容器重建后核对MySQL、文件、向量与模型缓存仍存在。
+阶段3最新自动化回归为29项pytest通过，`compileall`通过。Compose还通过正式Java接口完成了空卷注册、知识库创建、上传、Python处理和Chroma写入，并在容器重建后核对MySQL、文件、向量与模型缓存仍存在。
 
 ## Agent真实边界
 
 `/agent/chat`已经执行`compiled_graph.invoke()`，供Java对话内问答API传入服务端可信、有界历史。`/chat/stream`仍使用`prepare_stream_context()`组织流式上下文。两者都是确定性问候/RAG条件分流，不应描述成完整ReAct Agent。
 
-Java已完成Python非2xx、连接与读取超时映射，以及SSE流内错误和提前EOF治理。性能日志不会记录Prompt、问题、文档正文、回答或token。
+Java已完成Python非2xx、连接与读取超时映射，以及SSE流内错误和提前EOF治理。Python对5xx与SSE发送固定公开消息，原始异常只保留在服务端日志；空模型回答会失败而不是作为成功结果返回。性能日志不会记录Prompt、问题、文档正文、回答或token。

@@ -211,7 +211,8 @@ Document 当前使用六种状态：
 ## 当前真实边界
 
 - 对话内非流式API已经通过Python `/agent/chat`执行`compiled_graph.invoke()`，并由服务端自动装入最近20条可信历史；当前图仍是确定性条件路由，不是会自主循环选择工具的完整ReAct Agent。
-- Java已区分Python 400/502/503、连接失败与读取超时；SSE只有明确收到`[DONE]`且此前无error才成功，流内error和提前EOF都会发出命名error事件。
+- Java已区分Python 400/502/503、连接失败与读取超时；Python 5xx与SSE只返回固定公开消息，原始异常仅记录在服务端。SSE只有明确收到`[DONE]`且此前无error才成功，流内error和提前EOF都会发出命名error事件。
+- AI成功后落库前会在短事务中重新锁定并确认Conversation仍属于当前用户；空模型回答会按502拒绝，不会保存空assistant消息。
 - Compose已验证空卷建表、Python健康依赖、共享上传目录以及MySQL/Chroma/模型缓存重建持久化。Java没有单独的容器内健康检查；验证时通过公开的`/api/ai/health`确认Java到Python链路。
 - 外部DeepSeek全链冷/热计时没有在阶段3性能实验中重复执行；已验证的是本地Embedding/Chroma分段耗时，不能冒充真实LLM耗时。
 - 当前删除编排跨越MySQL、Chroma和文件系统，不是单个数据库事务；通过显式状态与幂等重试收敛，不能宣称具备强事务一致性。
