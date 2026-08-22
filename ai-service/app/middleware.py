@@ -30,17 +30,17 @@ def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(ConfigurationException)
     async def handle_config_error(request: Request, exc: ConfigurationException) -> JSONResponse:
         logger.exception("AI服务配置错误")
-        return JSONResponse(status_code=500, content=_error("CONFIG_ERROR", str(exc)))
+        return JSONResponse(status_code=500, content=_error("CONFIG_ERROR", "AI服务配置错误"))
 
     @app.exception_handler(LLMAPIException)
     async def handle_llm_error(request: Request, exc: LLMAPIException) -> JSONResponse:
         logger.exception("LLM API调用失败")
-        return JSONResponse(status_code=502, content=_error("LLM_API_ERROR", str(exc)))
+        return JSONResponse(status_code=502, content=_error("LLM_API_ERROR", "大模型服务暂时不可用"))
 
     @app.exception_handler(EmbeddingException)
     async def handle_embedding_error(request: Request, exc: EmbeddingException) -> JSONResponse:
         logger.exception("Embedding处理失败")
-        return JSONResponse(status_code=500, content=_error("EMBEDDING_ERROR", str(exc)))
+        return JSONResponse(status_code=500, content=_error("EMBEDDING_ERROR", "Embedding服务暂时不可用"))
 
     @app.exception_handler(DocumentInputException)
     async def handle_document_error(request: Request, exc: DocumentInputException) -> JSONResponse:
@@ -50,12 +50,12 @@ def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(VectorStoreException)
     async def handle_vector_store_error(request: Request, exc: VectorStoreException) -> JSONResponse:
         logger.exception("向量存储操作失败")
-        return JSONResponse(status_code=503, content=_error("VECTOR_STORE_ERROR", str(exc)))
+        return JSONResponse(status_code=503, content=_error("VECTOR_STORE_ERROR", "向量存储暂时不可用"))
 
     @app.exception_handler(AIServiceException)
     async def handle_ai_service_error(request: Request, exc: AIServiceException) -> JSONResponse:
         logger.exception("AI服务操作失败")
-        return JSONResponse(status_code=500, content=_error("AI_SERVICE_ERROR", str(exc)))
+        return JSONResponse(status_code=500, content=_error("AI_SERVICE_ERROR", "AI服务内部错误"))
 
     @app.exception_handler(Exception)
     async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:

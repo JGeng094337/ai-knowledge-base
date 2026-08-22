@@ -69,8 +69,15 @@ public class MessageServiceImpl implements MessageService {
     @Transactional
     public SavedMessagePair saveExchange(
             Long conversationId,
+            Long userId,
             String userContent,
             String assistantContent) {
+        if (conversationMapper.selectOwnedActiveForUpdate(conversationId, userId) == null) {
+            throw new BusinessException(HttpStatus.NOT_FOUND, "对话不存在或无权访问");
+        }
+        if (!StringUtils.hasText(assistantContent)) {
+            throw new BusinessException(HttpStatus.BAD_GATEWAY, "AI服务返回空回答");
+        }
         Message userMessage = message(conversationId, "user", userContent);
         messageMapper.insert(userMessage);
 

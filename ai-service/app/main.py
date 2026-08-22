@@ -13,6 +13,7 @@ AI 服务入口文件。
 """
 
 import json
+import logging
 from datetime import datetime, timezone
 from typing import Literal
 
@@ -32,6 +33,8 @@ from app.rag.retriever import retrieve
 from app.rag.splitter import split_text
 from app.rag.store import collection_exists, delete_document_chunks, store_document_chunks
 
+
+logger = logging.getLogger(__name__)
 
 # KNOWLEDGE_POINT: FastAPI 应用对象 - uvicorn 启动时会加载这个 app。
 app = FastAPI(title="AI Knowledge Base Service", version="0.2.0")
@@ -312,7 +315,11 @@ def chat_stream(request: ChatRequest) -> StreamingResponse:
                 yield _sse_data({"token": token})
             yield _sse_data("[DONE]")
         except Exception as exc:
-            yield _sse_data({"error": True, "message": str(exc)})
-            yield _sse_data("[DONE]")
+            logger.exception("SSE流式生成失败")
+            yield _sse_data({
+                "error": True,
+                "code": "AI_STREAM_ERROR",
+                "message": "AI流式请求失败",
+            })
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")

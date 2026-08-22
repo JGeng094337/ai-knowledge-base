@@ -80,8 +80,10 @@ public class ConversationServiceImpl implements ConversationService {
     @Override
     @Transactional
     public void delete(Long id, Long userId) {
-        // 先校验归属，再执行逻辑删除。否则用户只要猜到 id，就可能删除别人数据。
-        requireOwnedById(id, userId);
+        // 与AI回答落库使用同一行锁，避免删除与消息成对写入交叉执行。
+        if (conversationMapper.selectOwnedActiveForUpdate(id, userId) == null) {
+            throw new BusinessException(HttpStatus.NOT_FOUND, "对话不存在或无权访问");
+        }
         LambdaQueryWrapper<Message> messageWrapper = new LambdaQueryWrapper<>();
         messageWrapper.eq(Message::getConversationId, id);
         messageMapper.delete(messageWrapper);

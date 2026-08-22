@@ -48,7 +48,7 @@ class ConversationChatServiceImplTest {
                 "answer", "fake-model", "rag", List.of(Map.of("content", "reference")),
                 "2026-08-22T00:00:00Z"
         ));
-        when(messageService.saveExchange(12L, "current", "answer")).thenReturn(
+        when(messageService.saveExchange(12L, 7L, "current", "answer")).thenReturn(
                 new SavedMessagePair(
                         message(101L, "user", "current"),
                         message(102L, "assistant", "answer")
@@ -66,7 +66,7 @@ class ConversationChatServiceImplTest {
         order.verify(conversationService).requireOwnedById(12L, 7L);
         order.verify(messageService).listRecent(12L, 20);
         order.verify(aiServiceClient).agentChat(requestCaptor.capture());
-        order.verify(messageService).saveExchange(12L, "current", "answer");
+        order.verify(messageService).saveExchange(12L, 7L, "current", "answer");
 
         AgentChatRequest agentRequest = requestCaptor.getValue();
         assertEquals(5L, agentRequest.kbId());
@@ -87,7 +87,7 @@ class ConversationChatServiceImplTest {
         );
 
         assertEquals("python unavailable", thrown.getMessage());
-        verify(messageService, never()).saveExchange(any(), any(), any());
+        verify(messageService, never()).saveExchange(any(), any(), any(), any());
     }
 
     @ParameterizedTest
@@ -101,7 +101,24 @@ class ConversationChatServiceImplTest {
 
         assertThrows(BusinessException.class, () -> service.chat(12L, 7L, "question"));
 
-        verify(messageService, never()).saveExchange(anyLong(), anyString(), anyString());
+        verify(messageService, never()).saveExchange(anyLong(), anyLong(), anyString(), anyString());
+    }
+
+    @Test
+    void emptyAiAnswerNeverPersistsMessages() {
+        when(conversationService.requireOwnedById(12L, 7L)).thenReturn(conversation(12L, 7L, null));
+        when(messageService.listRecent(12L, 20)).thenReturn(List.of());
+        when(aiServiceClient.agentChat(any())).thenReturn(new AgentChatResponse(
+                "   ", "fake-model", "llm", List.of(), "2026-08-22T00:00:00Z"
+        ));
+
+        BusinessException exception = assertThrows(
+                BusinessException.class,
+                () -> service.chat(12L, 7L, "question")
+        );
+
+        assertEquals(502, exception.getStatus().value());
+        verify(messageService, never()).saveExchange(anyLong(), anyLong(), anyString(), anyString());
     }
 
     private Conversation conversation(Long id, Long userId, Long kbId) {

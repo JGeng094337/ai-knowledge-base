@@ -2,6 +2,7 @@ package org.example.aiknowledgebase.service;
 
 import org.example.aiknowledgebase.common.BusinessException;
 import org.example.aiknowledgebase.dto.SavedMessagePair;
+import org.example.aiknowledgebase.entity.Conversation;
 import org.example.aiknowledgebase.entity.Message;
 import org.example.aiknowledgebase.mapper.ConversationMapper;
 import org.example.aiknowledgebase.mapper.MessageMapper;
@@ -48,25 +49,29 @@ class MessageServiceImplTest {
 
     @Test
     void saveExchangeReturnsBothInsertedMessagesFromOneTransactionalMethod() throws Exception {
+        when(conversationMapper.selectOwnedActiveForUpdate(12L, 7L))
+                .thenReturn(new Conversation());
         doAnswer(invocation -> {
             Message value = invocation.getArgument(0);
             value.setId("user".equals(value.getRole()) ? 101L : 102L);
             return 1;
         }).when(messageMapper).insert(any(Message.class));
 
-        SavedMessagePair pair = service.saveExchange(12L, "question", "answer");
+        SavedMessagePair pair = service.saveExchange(12L, 7L, "question", "answer");
 
         assertEquals(101L, pair.userMessage().getId());
         assertEquals("user", pair.userMessage().getRole());
         assertEquals(102L, pair.assistantMessage().getId());
         assertEquals("assistant", pair.assistantMessage().getRole());
         Method method = MessageServiceImpl.class.getMethod(
-                "saveExchange", Long.class, String.class, String.class);
+                "saveExchange", Long.class, Long.class, String.class, String.class);
         assertNotNull(method.getAnnotation(Transactional.class));
     }
 
     @Test
     void assistantInsertFailurePropagatesFromTransactionalPairSave() {
+        when(conversationMapper.selectOwnedActiveForUpdate(12L, 7L))
+                .thenReturn(new Conversation());
         doAnswer(invocation -> {
             Message value = invocation.getArgument(0);
             if ("user".equals(value.getRole())) {
@@ -78,10 +83,23 @@ class MessageServiceImplTest {
 
         RuntimeException thrown = assertThrows(
                 RuntimeException.class,
-                () -> service.saveExchange(12L, "question", "answer")
+                () -> service.saveExchange(12L, 7L, "question", "answer")
         );
 
         assertEquals("assistant insert failed", thrown.getMessage());
+    }
+
+    @Test
+    void deletedConversationAfterAiCallPreventsBothInserts() {
+        when(conversationMapper.selectOwnedActiveForUpdate(12L, 7L)).thenReturn(null);
+
+        BusinessException exception = assertThrows(
+                BusinessException.class,
+                () -> service.saveExchange(12L, 7L, "question", "answer")
+        );
+
+        assertEquals(404, exception.getStatus().value());
+        verify(messageMapper, never()).insert(any(Message.class));
     }
 
     @Test

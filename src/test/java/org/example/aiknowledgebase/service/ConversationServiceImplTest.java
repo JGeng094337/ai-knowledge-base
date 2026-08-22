@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verify;
 
 @ExtendWith(MockitoExtension.class)
 class ConversationServiceImplTest {
@@ -48,5 +49,18 @@ class ConversationServiceImplTest {
 
         assertEquals(404, exception.getStatus().value());
         assertEquals("对话不存在或无权访问", exception.getMessage());
+    }
+
+    @Test
+    void deleteLocksOwnedActiveConversationBeforeDeletingMessages() {
+        Conversation conversation = new Conversation();
+        conversation.setId(12L);
+        when(conversationMapper.selectOwnedActiveForUpdate(12L, 7L)).thenReturn(conversation);
+
+        service.delete(12L, 7L);
+
+        verify(conversationMapper).selectOwnedActiveForUpdate(12L, 7L);
+        verify(messageMapper).delete(any());
+        verify(conversationMapper).deleteById(12L);
     }
 }

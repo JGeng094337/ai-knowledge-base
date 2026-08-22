@@ -11,7 +11,7 @@ import logging
 import time
 
 from app.config import get_settings
-from app.exceptions import LLMAPIException
+from app.exceptions import AIServiceException, LLMAPIException
 
 
 logger = logging.getLogger(__name__)
@@ -53,9 +53,13 @@ class LLMClient:
                 temperature=0.2,
             )
             content = response.choices[0].message.content
-            return content or ""
+            if not content or not content.strip():
+                raise LLMAPIException("大模型返回空内容")
+            return content
+        except AIServiceException:
+            raise
         except Exception as exc:
-            raise LLMAPIException(f"LLM API 调用失败：{exc}") from exc
+            raise LLMAPIException("LLM API调用失败") from exc
         finally:
             logger.info(
                 "LLM阶段完成，阶段=%s，耗时毫秒=%.2f",
@@ -90,8 +94,10 @@ class LLMClient:
                 delta = event.choices[0].delta.content
                 if delta:
                     yield delta
+        except AIServiceException:
+            raise
         except Exception as exc:
-            raise LLMAPIException(f"LLM 流式调用失败：{exc}") from exc
+            raise LLMAPIException("LLM流式调用失败") from exc
         finally:
             logger.info(
                 "LLM阶段完成，阶段=%s，耗时毫秒=%.2f",

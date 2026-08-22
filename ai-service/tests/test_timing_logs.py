@@ -2,6 +2,9 @@ import logging
 import sys
 from types import SimpleNamespace
 
+import pytest
+
+from app.exceptions import LLMAPIException
 from app.llm.client import LLMClient
 from app.rag import embedder, retriever
 
@@ -111,6 +114,20 @@ def test_non_stream_llm_logs_total_without_prompt(monkeypatch, caplog):
     assert "阶段=llm_non_stream_total" in text
     assert "secret-prompt" not in text
     assert "secret-answer" not in text
+
+
+def test_non_stream_llm_rejects_empty_content(monkeypatch):
+    response = SimpleNamespace(
+        choices=[SimpleNamespace(message=SimpleNamespace(content="   "))]
+    )
+    completions = SimpleNamespace(create=lambda **kwargs: response)
+    fake_client = SimpleNamespace(chat=SimpleNamespace(completions=completions))
+    client = object.__new__(LLMClient)
+    client.model_name = "fake-model"
+    monkeypatch.setattr(LLMClient, "_client", lambda self: fake_client)
+
+    with pytest.raises(LLMAPIException, match="大模型返回空内容"):
+        client.chat([{"role": "user", "content": "question"}])
 
 
 def test_stream_llm_logs_first_event_and_total_without_content(monkeypatch, caplog):

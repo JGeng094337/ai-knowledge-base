@@ -2,6 +2,8 @@ package org.example.aiknowledgebase.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
 import org.example.aiknowledgebase.entity.Conversation;
 
 /**
@@ -11,4 +13,16 @@ import org.example.aiknowledgebase.entity.Conversation;
  */
 @Mapper
 public interface ConversationMapper extends BaseMapper<Conversation> {
+
+    @Select("""
+            SELECT id, user_id, kb_id, title, is_deleted, create_time, update_time
+            FROM conversation
+            WHERE id = #{conversationId}
+              AND user_id = #{userId}
+              AND is_deleted = 0
+            FOR UPDATE
+            """)
+    Conversation selectOwnedActiveForUpdate(
+            @Param("conversationId") Long conversationId,
+            @Param("userId") Long userId);
 }

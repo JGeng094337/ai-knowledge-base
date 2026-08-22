@@ -25,5 +25,9 @@ public interface MessageService {
     /**
      * 在一个MySQL事务中保存本轮user与assistant消息。
      */
-    SavedMessagePair saveExchange(Long conversationId, String userContent, String assistantContent);
+    SavedMessagePair saveExchange(
+            Long conversationId,
+            Long userId,
+            String userContent,
+            String assistantContent);
 }

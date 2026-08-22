@@ -1,6 +1,7 @@
 package org.example.aiknowledgebase.service.impl;
 
 import org.example.aiknowledgebase.client.AiServiceClient;
+import org.example.aiknowledgebase.common.BusinessException;
 import org.example.aiknowledgebase.dto.AgentChatRequest;
 import org.example.aiknowledgebase.dto.AgentChatResponse;
 import org.example.aiknowledgebase.dto.AgentMessage;
@@ -11,6 +12,8 @@ import org.example.aiknowledgebase.service.ConversationChatService;
 import org.example.aiknowledgebase.service.ConversationService;
 import org.example.aiknowledgebase.service.MessageService;
 import org.springframework.stereotype.Service;
+import org.springframework.http.HttpStatus;
+import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -47,7 +50,11 @@ public class ConversationChatServiceImpl implements ConversationChatService {
         AgentChatResponse ai = aiServiceClient.agentChat(
                 new AgentChatRequest(messages, conversation.getKbId())
         );
-        SavedMessagePair saved = messageService.saveExchange(conversationId, message, ai.answer());
+        if (!StringUtils.hasText(ai.answer())) {
+            throw new BusinessException(HttpStatus.BAD_GATEWAY, "AI服务返回空回答");
+        }
+        SavedMessagePair saved = messageService.saveExchange(
+                conversationId, userId, message, ai.answer());
 
         return new ConversationChatResponse(
                 conversationId,
