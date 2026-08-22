@@ -30,6 +30,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Java 后端调用 Python AI 服务的客户端。
@@ -116,9 +117,10 @@ public class AiServiceClient {
     public SseEmitter chatStream(AiChatRequest request) {
         SseEmitter emitter = new SseEmitter(0L);
         Map<String, Object> body = toBodyMap(request);
-        log.info("[AiServiceClient] 调 Python /chat/stream, body={}", body);
+        log.info("[AiServiceClient] 调 Python /chat/stream, kbId={}", request.kbId());
 
         CompletableFuture.runAsync(() -> {
+            AtomicBoolean errorEventSent = new AtomicBoolean(false);
             try {
                 RequestCallback requestCallback = clientRequest -> {
                     clientRequest.getHeaders().setContentType(MediaType.APPLICATION_JSON);
@@ -127,6 +129,7 @@ public class AiServiceClient {
                 };
 
                 ResponseExtractor<Void> responseExtractor = response -> {
+                    AiStreamProtocol protocol = new AiStreamProtocol(objectMapper);
                     try (BufferedReader reader = new BufferedReader(
                             new InputStreamReader(response.getBody(), StandardCharsets.UTF_8)
                     )) {
@@ -139,12 +142,19 @@ public class AiServiceClient {
                             if (data.isEmpty()) {
                                 continue;
                             }
+                            AiStreamProtocol.EventKind kind = protocol.accept(data);
+                            if (kind == AiStreamProtocol.EventKind.ERROR) {
+                                emitter.send(SseEmitter.event().name("error").data(protocol.errorMessage()));
+                                errorEventSent.set(true);
+                                break;
+                            }
                             emitter.send(SseEmitter.event().data(data));
-                            if ("[DONE]".equals(data)) {
+                            if (kind == AiStreamProtocol.EventKind.DONE) {
                                 break;
                             }
                         }
                     }
+                    protocol.finishOnEof();
                     return null;
                 };
 
@@ -157,7 +167,15 @@ public class AiServiceClient {
                 emitter.complete();
             } catch (Exception e) {
                 log.error("[AiServiceClient] Python /chat/stream 转发失败", e);
-                emitter.completeWithError(e);
+                if (!errorEventSent.get()) {
+                    try {
+                        emitter.send(SseEmitter.event().name("error").data(safeStreamMessage(e)));
+                        errorEventSent.set(true);
+                    } catch (Exception sendFailure) {
+                        log.error("[AiServiceClient] SSE错误事件发送失败", sendFailure);
+                    }
+                }
+                emitter.complete();
             }
         });
 
@@ -188,5 +206,18 @@ public class AiServiceClient {
         } catch (ResourceAccessException exception) {
             throw exceptionTranslator.translate(exception);
         }
+    }
+
+    private String safeStreamMessage(Exception exception) {
+        if (exception instanceof org.example.aiknowledgebase.common.BusinessException businessException) {
+            return businessException.getMessage();
+        }
+        if (exception instanceof HttpStatusCodeException statusException) {
+            return exceptionTranslator.translate(statusException).getMessage();
+        }
+        if (exception instanceof ResourceAccessException accessException) {
+            return exceptionTranslator.translate(accessException).getMessage();
+        }
+        return "AI流式请求失败";
     }
 }

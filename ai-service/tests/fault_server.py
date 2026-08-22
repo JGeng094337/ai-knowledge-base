@@ -1,13 +1,19 @@
 """阶段3专用故障注入服务；不会被生产 FastAPI 应用导入。"""
 
 import asyncio
+import json
 import os
 
 from fastapi import FastAPI
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
 
 app = FastAPI(title="Stage 3 Fault Server")
+
+
+def _sse(payload: dict | str) -> str:
+    data = payload if isinstance(payload, str) else json.dumps(payload, ensure_ascii=False)
+    return f"data: {data}\n\n"
 
 
 @app.post("/agent/chat")
@@ -68,3 +74,20 @@ async def agent_chat(request: dict):
         "references": [],
         "timestamp": "2026-08-22T00:00:00Z",
     }
+
+
+@app.post("/chat/stream")
+def chat_stream() -> StreamingResponse:
+    mode = os.getenv("FAULT_MODE", "stream-ok")
+
+    def frames():
+        yield _sse({"token": "partial"})
+        if mode == "stream-error":
+            yield _sse({"error": True, "message": "stream failed"})
+            yield _sse("[DONE]")
+            return
+        if mode == "stream-eof":
+            return
+        yield _sse("[DONE]")
+
+    return StreamingResponse(frames(), media_type="text/event-stream")
