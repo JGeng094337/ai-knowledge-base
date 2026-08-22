@@ -10,6 +10,7 @@ import org.example.aiknowledgebase.dto.DocumentProcessResponse;
 import org.example.aiknowledgebase.entity.Document;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -18,6 +19,8 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RequestCallback;
 import org.springframework.web.client.ResponseExtractor;
+import org.springframework.web.client.HttpStatusCodeException;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -42,13 +45,18 @@ public class AiServiceClient {
     private final RestTemplate restTemplate;
     private final ObjectMapper objectMapper;
     private final String baseUrl;
+    private final AiServiceExceptionTranslator exceptionTranslator;
 
     public AiServiceClient(
-            @Value("${ai.service.base-url:http://127.0.0.1:8000}") String baseUrl
+            @Qualifier("aiServiceRestTemplate") RestTemplate restTemplate,
+            ObjectMapper objectMapper,
+            @Value("${ai.service.base-url:http://127.0.0.1:8000}") String baseUrl,
+            AiServiceExceptionTranslator exceptionTranslator
     ) {
-        this.restTemplate = new RestTemplate();
-        this.objectMapper = new ObjectMapper();
+        this.restTemplate = restTemplate;
+        this.objectMapper = objectMapper;
         this.baseUrl = baseUrl;
+        this.exceptionTranslator = exceptionTranslator;
     }
 
     public AiHealthResponse health() {
@@ -57,25 +65,21 @@ public class AiServiceClient {
 
     public AiChatResponse chat(AiChatRequest request) {
         Map<String, Object> body = toBodyMap(request);
-        log.info("[AiServiceClient] 调 Python /chat, body={}", body);
-        return restTemplate.postForObject(baseUrl + "/chat", jsonEntity(body), AiChatResponse.class);
+        log.info("[AiServiceClient] 调 Python /chat, kbId={}", request.kbId());
+        return post("/chat", body, AiChatResponse.class);
     }
 
     public AiChatResponse chatRag(AiChatRequest request) {
         Map<String, Object> body = toBodyMap(request);
-        log.info("[AiServiceClient] 调 Python /chat/rag, body={}", body);
-        return restTemplate.postForObject(baseUrl + "/chat/rag", jsonEntity(body), AiChatResponse.class);
+        log.info("[AiServiceClient] 调 Python /chat/rag, kbId={}", request.kbId());
+        return post("/chat/rag", body, AiChatResponse.class);
     }
 
     /** 调用由 LangGraph 编排的内部非流式问答接口。 */
     public AgentChatResponse agentChat(AgentChatRequest request) {
         log.info("[AiServiceClient] 调 Python /agent/chat, messageCount={}, kbId={}",
                 request.messages().size(), request.kbId());
-        return restTemplate.postForObject(
-                baseUrl + "/agent/chat",
-                jsonEntity(request),
-                AgentChatResponse.class
-        );
+        return post("/agent/chat", request, AgentChatResponse.class);
     }
 
     public DocumentProcessResponse processDocument(Document document) {
@@ -86,7 +90,7 @@ public class AiServiceClient {
         body.put("original_name", document.getOriginalName());
         log.info("调用Python文档处理接口，知识库ID={}，文档ID={}，原始文件名={}",
                 document.getKbId(), document.getId(), document.getOriginalName());
-        return restTemplate.postForObject(baseUrl + "/documents/process", jsonEntity(body), DocumentProcessResponse.class);
+        return post("/documents/process", body, DocumentProcessResponse.class);
     }
 
     public void deleteDocumentVectors(Long documentId, Long kbId) {
@@ -174,5 +178,15 @@ public class AiServiceClient {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
         return new HttpEntity<>(body, headers);
+    }
+
+    private <T> T post(String path, Object body, Class<T> responseType) {
+        try {
+            return restTemplate.postForObject(baseUrl + path, jsonEntity(body), responseType);
+        } catch (HttpStatusCodeException exception) {
+            throw exceptionTranslator.translate(exception);
+        } catch (ResourceAccessException exception) {
+            throw exceptionTranslator.translate(exception);
+        }
     }
 }
