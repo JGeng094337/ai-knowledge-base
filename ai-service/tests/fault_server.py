@@ -76,15 +76,28 @@ async def agent_chat(request: dict):
     }
 
 
-@app.post("/chat/stream")
+@app.post("/agent/chat/stream")
 def chat_stream() -> StreamingResponse:
     mode = os.getenv("FAULT_MODE", "stream-ok")
 
     def frames():
-        yield _sse({"token": "partial"})
+        yield _sse(
+            {
+                "type": "metadata",
+                "model": "fault-server",
+                "source": "llm",
+                "references": [],
+            }
+        )
+        yield _sse({"type": "token", "token": "partial"})
         if mode == "stream-error":
-            yield _sse({"error": True, "message": "stream failed"})
-            yield _sse("[DONE]")
+            yield _sse(
+                {
+                    "type": "error",
+                    "code": "AI_STREAM_ERROR",
+                    "message": "stream failed",
+                }
+            )
             return
         if mode == "stream-eof":
             return

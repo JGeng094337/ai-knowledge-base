@@ -10,6 +10,7 @@ import org.example.aiknowledgebase.dto.ConversationCreateRequest;
 import org.example.aiknowledgebase.dto.ConversationDetailResponse;
 import org.example.aiknowledgebase.entity.Conversation;
 import org.example.aiknowledgebase.service.ConversationChatService;
+import org.example.aiknowledgebase.service.ConversationChatStreamService;
 import org.example.aiknowledgebase.service.ConversationService;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -19,6 +20,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.http.MediaType;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 /**
  * 对话 Controller。
@@ -35,11 +38,14 @@ public class ConversationController {
 
     private final ConversationService conversationService;
     private final ConversationChatService conversationChatService;
+    private final ConversationChatStreamService conversationChatStreamService;
 
     public ConversationController(ConversationService conversationService,
-                                  ConversationChatService conversationChatService) {
+                                  ConversationChatService conversationChatService,
+                                  ConversationChatStreamService conversationChatStreamService) {
         this.conversationService = conversationService;
         this.conversationChatService = conversationChatService;
+        this.conversationChatStreamService = conversationChatStreamService;
     }
 
     /**
@@ -98,6 +104,19 @@ public class ConversationController {
                 getCurrentUserId(request),
                 body.message()
         ));
+    }
+
+    /** 在指定Conversation中执行带历史、LangGraph路由和成功持久化的流式问答。 */
+    @PostMapping(value = "/{id}/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter chatStream(
+            @PathVariable Long id,
+            @Valid @RequestBody ConversationChatRequest body,
+            HttpServletRequest request) {
+        return conversationChatStreamService.stream(
+                id,
+                getCurrentUserId(request),
+                body.message()
+        );
     }
 
     /**

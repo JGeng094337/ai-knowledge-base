@@ -1,13 +1,15 @@
 from app.agent import graph
 
 
-def state(messages, kb_id=None):
+def state(messages, kb_id=None, streaming=False):
     return {
         "messages": messages,
         "kb_id": kb_id,
         "context": [],
         "final_answer": "",
         "model": "",
+        "streaming": streaming,
+        "generation_messages": [],
     }
 
 
@@ -89,3 +91,60 @@ def test_rag_branch_retrieves_latest_question_and_passes_history_once(monkeypatc
     assert captured["calls"] == 1
     assert captured["messages"][1:-1] == current["messages"][:-1]
     assert captured["messages"][-1]["content"].count("latest question") == 1
+
+
+def test_streaming_graph_prepares_generation_messages_without_non_stream_call(monkeypatch):
+    class FakeLLM:
+        model_name = "fake-model"
+
+        def chat(self, messages):
+            raise AssertionError("streaming graph must not call non-stream chat")
+
+    monkeypatch.setattr(graph, "LLMClient", FakeLLM)
+    current = state(
+        [
+            {"role": "user", "content": "earlier"},
+            {"role": "assistant", "content": "earlier answer"},
+            {"role": "user", "content": "latest"},
+        ],
+        streaming=True,
+    )
+
+    final_state = graph.get_compiled_graph().invoke(current)
+
+    assert final_state["final_answer"] == ""
+    assert final_state["model"] == "fake-model"
+    assert final_state["generation_messages"][1:] == current["messages"]
+
+
+def test_streaming_graph_rag_branch_retrieves_and_prepares_grounded_messages(monkeypatch):
+    captured = {}
+
+    class FakeLLM:
+        model_name = "fake-model"
+
+        def chat(self, messages):
+            raise AssertionError("streaming graph must not call non-stream chat")
+
+    def fake_retrieve(query, kb_id, top_k):
+        captured["retrieve"] = (query, kb_id, top_k)
+        return [{"content": "reference", "score": 0.9, "metadata": {}}]
+
+    monkeypatch.setattr(graph, "LLMClient", FakeLLM)
+    monkeypatch.setattr(graph, "retrieve", fake_retrieve)
+    current = state(
+        [
+            {"role": "user", "content": "earlier"},
+            {"role": "assistant", "content": "earlier answer"},
+            {"role": "user", "content": "latest question"},
+        ],
+        kb_id=5,
+        streaming=True,
+    )
+
+    final_state = graph.get_compiled_graph().invoke(current)
+
+    assert captured["retrieve"] == ("latest question", 5, 5)
+    assert final_state["context"][0]["content"] == "reference"
+    assert final_state["generation_messages"][1:-1] == current["messages"][:-1]
+    assert final_state["generation_messages"][-1]["content"].count("latest question") == 1

@@ -8,6 +8,7 @@ import org.example.aiknowledgebase.dto.SavedMessagePair;
 import org.example.aiknowledgebase.entity.Conversation;
 import org.example.aiknowledgebase.entity.Message;
 import org.example.aiknowledgebase.service.impl.ConversationChatServiceImpl;
+import org.example.aiknowledgebase.service.impl.ConversationChatContextService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -34,8 +35,10 @@ class ConversationChatServiceImplTest {
     private final ConversationService conversationService = mock(ConversationService.class);
     private final MessageService messageService = mock(MessageService.class);
     private final AiServiceClient aiServiceClient = mock(AiServiceClient.class);
+    private final ConversationChatContextService contextService =
+            new ConversationChatContextService(conversationService, messageService);
     private final ConversationChatServiceImpl service =
-            new ConversationChatServiceImpl(conversationService, messageService, aiServiceClient);
+            new ConversationChatServiceImpl(contextService, messageService, aiServiceClient);
 
     @Test
     void usesTrustedConversationHistoryThenPersistsSuccessfulPairInOrder() {

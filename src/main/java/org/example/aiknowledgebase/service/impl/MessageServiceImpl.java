@@ -16,27 +16,15 @@ import org.springframework.util.StringUtils;
 
 import java.util.Collections;
 import java.util.List;
-import java.util.Set;
 
 @Service
 public class MessageServiceImpl implements MessageService {
-
-    private static final Set<String> CLIENT_ALLOWED_ROLES = Set.of("user");
 
     @Autowired
     private MessageMapper messageMapper;
 
     @Autowired
     private ConversationMapper conversationMapper;
-
-    @Override
-    public Message append(Message message, Long userId) {
-        validateMessage(message);
-        ensureConversationBelongsToUser(message.getConversationId(), userId);
-
-        messageMapper.insert(message);
-        return message;
-    }
 
     @Override
     public List<Message> listByConversationId(Long conversationId, Long userId) {
@@ -84,23 +72,6 @@ public class MessageServiceImpl implements MessageService {
         Message assistantMessage = message(conversationId, "assistant", assistantContent);
         messageMapper.insert(assistantMessage);
         return new SavedMessagePair(userMessage, assistantMessage);
-    }
-
-    /**
-     * 校验消息基本字段。
-     *
-     * <p>KNOWLEDGE_POINT：Controller 负责接收请求，Service 负责业务规则。</p>
-     */
-    private void validateMessage(Message message) {
-        if (message.getConversationId() == null) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST, "conversationId不能为空");
-        }
-        if (!StringUtils.hasText(message.getRole()) || !CLIENT_ALLOWED_ROLES.contains(message.getRole())) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST, "客户端只能追加user消息");
-        }
-        if (!StringUtils.hasText(message.getContent())) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST, "content不能为空");
-        }
     }
 
     /**

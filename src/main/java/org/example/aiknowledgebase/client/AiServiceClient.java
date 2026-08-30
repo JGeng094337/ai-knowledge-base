@@ -1,8 +1,6 @@
 package org.example.aiknowledgebase.client;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.example.aiknowledgebase.dto.AiChatRequest;
-import org.example.aiknowledgebase.dto.AiChatResponse;
 import org.example.aiknowledgebase.dto.AiHealthResponse;
 import org.example.aiknowledgebase.dto.AgentChatRequest;
 import org.example.aiknowledgebase.dto.AgentChatResponse;
@@ -22,15 +20,12 @@ import org.springframework.web.client.ResponseExtractor;
 import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestTemplate;
-import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Java 后端调用 Python AI 服务的客户端。
@@ -64,18 +59,6 @@ public class AiServiceClient {
         return restTemplate.getForObject(baseUrl + "/health", AiHealthResponse.class);
     }
 
-    public AiChatResponse chat(AiChatRequest request) {
-        Map<String, Object> body = toBodyMap(request);
-        log.info("[AiServiceClient] 调 Python /chat, kbId={}", request.kbId());
-        return post("/chat", body, AiChatResponse.class);
-    }
-
-    public AiChatResponse chatRag(AiChatRequest request) {
-        Map<String, Object> body = toBodyMap(request);
-        log.info("[AiServiceClient] 调 Python /chat/rag, kbId={}", request.kbId());
-        return post("/chat/rag", body, AiChatResponse.class);
-    }
-
     /** 调用由 LangGraph 编排的内部非流式问答接口。 */
     public AgentChatResponse agentChat(AgentChatRequest request) {
         log.info("[AiServiceClient] 调 Python /agent/chat, messageCount={}, kbId={}",
@@ -103,92 +86,64 @@ public class AiServiceClient {
         );
     }
 
-    /**
-     * 流式聊天接口：Java 作为中转层，把 Python SSE 流转发给前端。
-     *
-     * KNOWLEDGE_POINT: SSE 转发
-     * 1. Python /chat/stream 持续返回 data: xxx\n\n。
-     * 2. Java 用 RestTemplate 读取每一行。
-     * 3. Java 再用 SseEmitter.send(...) 推给前端。
-     *
-     * 为什么要异步：
-     * Controller 线程应该尽快返回 SseEmitter，真正的长连接读取放到后台线程执行。
-     */
-    public SseEmitter chatStream(AiChatRequest request) {
-        SseEmitter emitter = new SseEmitter(0L);
-        Map<String, Object> body = toBodyMap(request);
-        log.info("[AiServiceClient] 调 Python /chat/stream, kbId={}", request.kbId());
-
-        CompletableFuture.runAsync(() -> {
-            AtomicBoolean errorEventSent = new AtomicBoolean(false);
-            try {
-                RequestCallback requestCallback = clientRequest -> {
-                    clientRequest.getHeaders().setContentType(MediaType.APPLICATION_JSON);
-                    clientRequest.getHeaders().setAccept(java.util.List.of(MediaType.TEXT_EVENT_STREAM));
-                    objectMapper.writeValue(clientRequest.getBody(), body);
-                };
-
-                ResponseExtractor<Void> responseExtractor = response -> {
-                    AiStreamProtocol protocol = new AiStreamProtocol(objectMapper);
-                    try (BufferedReader reader = new BufferedReader(
-                            new InputStreamReader(response.getBody(), StandardCharsets.UTF_8)
-                    )) {
-                        String line;
-                        while ((line = reader.readLine()) != null) {
-                            if (!line.startsWith("data:")) {
-                                continue;
-                            }
-                            String data = line.substring("data:".length()).trim();
-                            if (data.isEmpty()) {
-                                continue;
-                            }
-                            AiStreamProtocol.EventKind kind = protocol.accept(data);
-                            if (kind == AiStreamProtocol.EventKind.ERROR) {
-                                emitter.send(SseEmitter.event().name("error").data(protocol.errorMessage()));
-                                errorEventSent.set(true);
-                                break;
-                            }
-                            emitter.send(SseEmitter.event().data(data));
-                            if (kind == AiStreamProtocol.EventKind.DONE) {
-                                break;
-                            }
-                        }
-                    }
-                    protocol.finishOnEof();
-                    return null;
-                };
-
-                restTemplate.execute(
-                        baseUrl + "/chat/stream",
-                        HttpMethod.POST,
-                        requestCallback,
-                        responseExtractor
-                );
-                emitter.complete();
-            } catch (Exception e) {
-                log.error("[AiServiceClient] Python /chat/stream 转发失败", e);
-                if (!errorEventSent.get()) {
-                    try {
-                        emitter.send(SseEmitter.event().name("error").data(safeStreamMessage(e)));
-                        errorEventSent.set(true);
-                    } catch (Exception sendFailure) {
-                        log.error("[AiServiceClient] SSE错误事件发送失败", sendFailure);
-                    }
-                }
-                emitter.complete();
-            }
-        });
-
-        return emitter;
+    /** 阻塞读取Python Agent SSE，并把通过协议校验的事件交给业务监听器。 */
+    public void agentChatStream(AgentChatRequest request, AgentStreamListener listener) {
+        log.info("[AiServiceClient] 调 Python /agent/chat/stream, messageCount={}, kbId={}",
+                request.messages().size(), request.kbId());
+        try {
+            RequestCallback requestCallback = clientRequest -> {
+                clientRequest.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+                clientRequest.getHeaders().setAccept(java.util.List.of(MediaType.TEXT_EVENT_STREAM));
+                objectMapper.writeValue(clientRequest.getBody(), request);
+            };
+            ResponseExtractor<Void> responseExtractor = response -> {
+                readAgentStream(response.getBody(), listener);
+                return null;
+            };
+            restTemplate.execute(
+                    baseUrl + "/agent/chat/stream",
+                    HttpMethod.POST,
+                    requestCallback,
+                    responseExtractor
+            );
+        } catch (HttpStatusCodeException exception) {
+            throw exceptionTranslator.translate(exception);
+        } catch (ResourceAccessException exception) {
+            throw exceptionTranslator.translate(exception);
+        }
     }
 
-    private Map<String, Object> toBodyMap(AiChatRequest request) {
-        Map<String, Object> map = new LinkedHashMap<>();
-        map.put("message", request.message());
-        if (request.kbId() != null) {
-            map.put("kb_id", request.kbId());
+    private void readAgentStream(java.io.InputStream body, AgentStreamListener listener) throws java.io.IOException {
+        AiStreamProtocol protocol = new AiStreamProtocol(objectMapper);
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(body, StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (!line.startsWith("data:")) {
+                    continue;
+                }
+                String data = line.substring("data:".length()).trim();
+                if (data.isEmpty()) {
+                    continue;
+                }
+                AiStreamProtocol.Event event = protocol.accept(data);
+                switch (event.kind()) {
+                    case METADATA -> listener.onMetadata(event.metadata());
+                    case TOKEN -> listener.onToken(event.token());
+                    case ERROR -> {
+                        log.warn("Python Agent SSE返回错误帧，公开响应已固定脱敏");
+                        throw new org.example.aiknowledgebase.common.BusinessException(
+                                org.springframework.http.HttpStatus.BAD_GATEWAY,
+                                "AI流式请求失败"
+                        );
+                    }
+                    case DONE -> listener.onDone();
+                }
+                if (event.kind() == AiStreamProtocol.EventKind.DONE) {
+                    break;
+                }
+            }
         }
-        return map;
+        protocol.finishOnEof();
     }
 
     /** 包装成 JSON 请求体 */
@@ -208,16 +163,4 @@ public class AiServiceClient {
         }
     }
 
-    private String safeStreamMessage(Exception exception) {
-        if (exception instanceof org.example.aiknowledgebase.common.BusinessException businessException) {
-            return businessException.getMessage();
-        }
-        if (exception instanceof HttpStatusCodeException statusException) {
-            return exceptionTranslator.translate(statusException).getMessage();
-        }
-        if (exception instanceof ResourceAccessException accessException) {
-            return exceptionTranslator.translate(accessException).getMessage();
-        }
-        return "AI流式请求失败";
-    }
 }

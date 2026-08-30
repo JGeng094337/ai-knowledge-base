@@ -19,7 +19,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
                         "/api/auth/login",
                         "/api/auth/register",
                         // 放行 AI 健康检查接口，方便不登录也能确认 Java -> Python 链路是否连通。
-                        // 注意：/api/ai/chat 没有放行，仍然需要 JWT，避免聊天接口被匿名调用。
+                        // Conversation聊天入口仍需JWT；这里只放行跨服务健康检查。
                         "/api/ai/health",
                         "/doc.html",        //Knife4j文档页面
                         "/v3/api-docs/**",      //OpenAPI的JSON数据接口

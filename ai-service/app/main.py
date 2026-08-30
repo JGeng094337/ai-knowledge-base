@@ -3,8 +3,8 @@ AI 服务入口文件。
 
 这个文件属于 FastAPI 层，主要负责三件事：
 1. 定义接口请求体和响应体。
-2. 注册 HTTP 路由，例如 /health、/chat、/chat/rag、/documents/process。
-3. 把请求转交给 LLM 或 RAG 模块处理。
+2. 注册 HTTP 路由，例如 /health、/agent/chat、/documents/process。
+3. 把聊天交给Agent路由，把文档请求交给RAG入库模块。
 
 学习重点：
 - FastAPI 的 Controller 写法和 Spring Boot Controller 很像。
@@ -12,31 +12,24 @@ AI 服务入口文件。
 - 真正复杂的逻辑不要堆在 main.py，而是拆到 llm/、rag/ 等模块。
 """
 
-import json
-import logging
 from datetime import datetime, timezone
 from typing import Literal
 
 from fastapi import FastAPI, Path, Query
-from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.exceptions import AIServiceException, DocumentProcessException
-from app.agent.graph import prepare_stream_context
 from app.agent.router import router as agent_router
-from app.llm.client import LLMClient
+from app.logging_config import configure_application_logging
 from app.middleware import register_exception_handlers
 from app.rag.embedder import embed_texts
 from app.rag.loader import load_document
-from app.rag.prompt import build_rag_messages
-from app.rag.retriever import retrieve
 from app.rag.splitter import split_text
-from app.rag.store import collection_exists, delete_document_chunks, store_document_chunks
+from app.rag.store import delete_document_chunks, store_document_chunks
 
-
-logger = logging.getLogger(__name__)
 
 # KNOWLEDGE_POINT: FastAPI 应用对象 - uvicorn 启动时会加载这个 app。
+configure_application_logging()
 app = FastAPI(title="AI Knowledge Base Service", version="0.2.0")
 register_exception_handlers(app)
 app.include_router(agent_router, prefix="/agent", tags=["agent"])
@@ -47,37 +40,6 @@ class HealthResponse(BaseModel):
 
     status: str = "ok"
     service: str = "ai-service"
-    timestamp: datetime
-
-
-class ChatRequest(BaseModel):
-    """
-    普通聊天接口请求 DTO。
-
-    kb_id 是可选字段：
-    - 不传 kb_id：直接调用 LLM。
-    - 传 kb_id：可以让 /chat 走 RAG 链路，当前为了更清晰也单独提供 /chat/rag。
-    """
-
-    message: str = Field(..., min_length=1, max_length=4000)
-    kb_id: int | None = Field(default=None, description="知识库 ID；为空时走普通 LLM 对话")
-
-
-class Reference(BaseModel):
-    """RAG 引用来源 DTO。"""
-
-    content: str
-    score: float
-    metadata: dict = Field(default_factory=dict)
-
-
-class ChatResponse(BaseModel):
-    """聊天接口响应 DTO。"""
-
-    answer: str
-    model: str
-    source: Literal["llm", "rag"]
-    references: list[Reference] = Field(default_factory=list)
     timestamp: datetime
 
 
@@ -161,21 +123,6 @@ def process_document_pipeline(
         raise DocumentProcessException("文档处理失败") from exc
 
 
-def _sse_data(payload: dict | str) -> str:
-    """
-    把普通数据包装成 SSE 协议格式。
-
-    SSE 每一帧的格式是：
-    data: xxx\n\n
-
-    KNOWLEDGE_POINT: SSE - 服务端可以不断向客户端推送文本事件，适合流式大模型输出。
-    """
-
-    if isinstance(payload, str):
-        return f"data: {payload}\n\n"
-    return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
-
-
 @app.get("/health", response_model=HealthResponse)
 def health() -> HealthResponse:
     """
@@ -187,70 +134,6 @@ def health() -> HealthResponse:
     """
 
     return HealthResponse(timestamp=datetime.now(timezone.utc))
-
-
-@app.post("/chat", response_model=ChatResponse)
-def chat(request: ChatRequest) -> ChatResponse:
-    """
-    普通聊天接口。
-
-    不传 kb_id 时直接调用 LLM；传 kb_id 时转交给 RAG 接口逻辑。
-    """
-
-    if request.kb_id is not None:
-        return chat_rag(request)
-
-    llm = LLMClient()
-    answer = llm.chat([
-        {"role": "system", "content": "你是一个简洁、准确的 AI 助手。"},
-        {"role": "user", "content": request.message.strip()},
-    ])
-    return ChatResponse(
-        answer=answer,
-        model=llm.model_name,
-        source="llm",
-        references=[],
-        timestamp=datetime.now(timezone.utc),
-    )
-
-
-@app.post("/chat/rag", response_model=ChatResponse)
-def chat_rag(request: ChatRequest) -> ChatResponse:
-    """
-    RAG 问答接口。
-
-    流程：
-    1. 根据 kb_id 找到对应向量库 Collection。
-    2. 把用户问题向量化并检索 top_k 相关片段。
-    3. 把检索片段拼进 Prompt。
-    4. 调用 LLM 生成最终回答。
-    """
-
-    if request.kb_id is None:
-        raise DocumentProcessException("RAG 问答必须传入 kb_id")
-    if not collection_exists(request.kb_id):
-        raise DocumentProcessException(f"知识库 kb_id={request.kb_id} 尚未处理文档或向量库不存在")
-
-    references = retrieve(query=request.message, kb_id=request.kb_id, top_k=5)
-    if not references:
-        return ChatResponse(
-            answer="该知识库中没有与问题相关的文档",
-            model="none",
-            source="rag",
-            references=[],
-            timestamp=datetime.now(timezone.utc),
-        )
-
-    llm = LLMClient()
-    messages = build_rag_messages(question=request.message, references=references)
-    answer = llm.chat(messages)
-    return ChatResponse(
-        answer=answer,
-        model=llm.model_name,
-        source="rag",
-        references=[Reference(**item) for item in references],
-        timestamp=datetime.now(timezone.utc),
-    )
 
 
 @app.post("/documents/process", response_model=ProcessDocumentResponse)
@@ -286,40 +169,3 @@ def delete_document_vectors(
         deleted_count=deleted_count,
         status="deleted",
     )
-
-
-@app.post("/chat/stream")
-def chat_stream(request: ChatRequest) -> StreamingResponse:
-    """
-    SSE 流式聊天接口。
-
-    请求体与 /chat 一致：
-    {
-        "message": "用户问题",
-        "kb_id": 1
-    }
-
-    行为：
-    - kb_id 为空：直接调用 LLM 的流式输出。
-    - kb_id 有值：先走 Agent 路由和检索，再把引用来源作为第一帧发给客户端。
-    """
-
-    def event_generator():
-        try:
-            references, messages = prepare_stream_context(message=request.message, kb_id=request.kb_id)
-            if references:
-                yield _sse_data({"references": references})
-
-            llm = LLMClient()
-            for token in llm.chat_stream(messages):
-                yield _sse_data({"token": token})
-            yield _sse_data("[DONE]")
-        except Exception as exc:
-            logger.exception("SSE流式生成失败")
-            yield _sse_data({
-                "error": True,
-                "code": "AI_STREAM_ERROR",
-                "message": "AI流式请求失败",
-            })
-
-    return StreamingResponse(event_generator(), media_type="text/event-stream")

@@ -102,20 +102,6 @@ class MessageServiceImplTest {
         verify(messageMapper, never()).insert(any(Message.class));
     }
 
-    @Test
-    void publicAppendRejectsAssistantContentBeforeInsert() {
-        Message assistant = message(null, "assistant", "forged answer");
-        assistant.setConversationId(12L);
-
-        BusinessException exception = assertThrows(
-                BusinessException.class,
-                () -> service.append(assistant, 7L)
-        );
-
-        assertEquals(400, exception.getStatus().value());
-        verify(messageMapper, never()).insert(any(Message.class));
-    }
-
     private Message message(Long id, String role, String content) {
         Message message = new Message();
         message.setId(id);

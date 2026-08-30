@@ -22,6 +22,8 @@ class AgentState(TypedDict):
     context: list[dict]
     final_answer: str
     model: str
+    streaming: bool
+    generation_messages: list[dict[str, str]]
 
 
 SIMPLE_GREETING_KEYWORDS = {"你好", "您好", "hello", "hi", "嗨", "早上好", "晚上好"}
@@ -100,8 +102,19 @@ def generate_node(state: AgentState) -> AgentState:
             {"role": "system", "content": "你是一个简洁、准确的 AI 助手。"},
             *state["messages"],
         ]
+    if state.get("streaming", False):
+        return {
+            **state,
+            "generation_messages": messages,
+            "model": llm.model_name,
+        }
     final_answer = llm.chat(messages)
-    return {**state, "final_answer": final_answer, "model": llm.model_name}
+    return {
+        **state,
+        "generation_messages": messages,
+        "final_answer": final_answer,
+        "model": llm.model_name,
+    }
 
 
 def _route_after_router(state: AgentState) -> Literal["retrieve", "generate"]:
@@ -143,29 +156,4 @@ def get_compiled_graph():
     if compiled_graph is None:
         return _build_graph()
     return compiled_graph
-
-
-def prepare_stream_context(message: str, kb_id: int | None) -> tuple[list[dict], list[dict[str, str]]]:
-    """
-    为 SSE 流式输出准备引用资料和 LLM messages。
-
-    这里复用 Agent 的路由判断：
-    - 需要 RAG：先 retrieve，再用 RAG Prompt 生成 messages。
-    - 不需要 RAG：直接返回普通 LLM messages。
-    """
-
-    state: AgentState = {
-        "messages": [
-            {"role": "system", "content": "你是一个简洁、准确的 AI 助手。"},
-            {"role": "user", "content": message.strip()},
-        ],
-        "kb_id": kb_id,
-        "context": [],
-        "final_answer": "",
-        "model": "",
-    }
-    if should_use_rag(state):
-        state = retrieve_node(state)
-        return state["context"], build_rag_messages(question=message, references=state["context"])
-    return [], state["messages"]
 

@@ -4,9 +4,11 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.example.aiknowledgebase.dto.ConversationChatRequest;
 import org.example.aiknowledgebase.dto.ConversationChatResponse;
 import org.example.aiknowledgebase.service.ConversationChatService;
+import org.example.aiknowledgebase.service.ConversationChatStreamService;
 import org.example.aiknowledgebase.service.ConversationService;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.List;
 
@@ -19,8 +21,9 @@ class ConversationControllerChatTest {
 
     private final ConversationService conversationService = mock(ConversationService.class);
     private final ConversationChatService conversationChatService = mock(ConversationChatService.class);
+    private final ConversationChatStreamService conversationChatStreamService = mock(ConversationChatStreamService.class);
     private final ConversationController controller =
-            new ConversationController(conversationService, conversationChatService);
+            new ConversationController(conversationService, conversationChatService, conversationChatStreamService);
 
     @Test
     void chatUsesPathConversationAndJwtUserInsteadOfClientSuppliedIdentity() {
@@ -45,6 +48,21 @@ class ConversationControllerChatTest {
 
         assertSame(expected, result.getData());
         verify(conversationChatService).chat(12L, 7L, "继续解释");
+    }
+
+    @Test
+    void streamUsesSamePathConversationJwtUserAndMessage() {
+        SseEmitter expected = new SseEmitter();
+        when(conversationChatStreamService.stream(12L, 7L, "继续解释")).thenReturn(expected);
+
+        SseEmitter result = controller.chatStream(
+                12L,
+                new ConversationChatRequest("继续解释"),
+                requestFor(7L)
+        );
+
+        assertSame(expected, result);
+        verify(conversationChatStreamService).stream(12L, 7L, "继续解释");
     }
 
     private HttpServletRequest requestFor(Long userId) {

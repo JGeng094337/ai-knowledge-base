@@ -156,22 +156,16 @@ Compose使用四个命名卷：`mysql_data`、`shared_uploads`、`chroma_data`�
 | 文档 | GET | `/api/documents` | 查询文档列表 | 是 |
 | 文档 | DELETE | `/api/documents/{id}` | 删除文档 | 是 |
 | AI | GET | `/api/ai/health` | Java 调 Python 健康检查 | 否 |
-| AI | POST | `/api/ai/chat` | 普通聊天或 RAG 问答 | 是 |
-| AI | POST | `/api/ai/chat/rag` | 指定知识库的 RAG 问答 | 是 |
-| AI | POST | `/api/ai/chat/stream` | SSE 流式聊天 | 是 |
 | AI | POST | `/api/ai/documents/process` | 按 `document_id + kb_id` 触发文档入库 | 是 |
 | 对话 | POST | `/api/conversations` | 创建对话 | 是 |
 | 对话 | GET | `/api/conversations` | 当前用户对话列表 | 是 |
 | 对话 | GET | `/api/conversations/{id}` | 对话详情，含消息列表 | 是 |
 | 对话 | POST | `/api/conversations/{id}/chat` | 服务端装载历史并通过LangGraph生成、成对保存消息 | 是 |
+| 对话 | POST | `/api/conversations/{id}/chat/stream` | 同一历史与LangGraph主链的SSE问答，保存成功后才DONE | 是 |
 | 对话 | DELETE | `/api/conversations/{id}` | 删除对话 | 是 |
-| 消息 | POST | `/api/messages` | 追加消息 | 是 |
-| 消息 | GET | `/api/messages/conversation/{conversationId}` | 查询对话消息列表 | 是 |
 | Python AI | GET | `/health` | FastAPI 健康检查 | 否 |
-| Python AI | POST | `/chat` | LLM/RAG 非流式问答 | Java 内部调用 |
-| Python AI | POST | `/chat/rag` | RAG 问答 | Java 内部调用 |
-| Python AI | POST | `/chat/stream` | SSE 流式问答 | Java 内部调用 |
 | Python AI | POST | `/agent/chat` | 执行compiled LangGraph的对话内非流式问答 | Java 内部调用 |
+| Python AI | POST | `/agent/chat/stream` | 执行同一compiled LangGraph的对话内流式问答 | Java 内部调用 |
 | Python AI | POST | `/documents/process` | 文档切分、Embedding、入库 | Java 内部调用 |
 | Python AI | DELETE | `/documents/{document_id}/vectors?kb_id={kb_id}` | 按文档幂等删除向量 | Java 内部调用 |
 
@@ -210,8 +204,9 @@ Document 当前使用六种状态：
 
 ## 当前真实边界
 
-- 对话内非流式API已经通过Python `/agent/chat`执行`compiled_graph.invoke()`，并由服务端自动装入最近20条可信历史；当前图仍是确定性条件路由，不是会自主循环选择工具的完整ReAct Agent。
-- Java已区分Python 400/502/503、连接失败与读取超时；Python 5xx与SSE只返回固定公开消息，原始异常仅记录在服务端。SSE只有明确收到`[DONE]`且此前无error才成功，流内error和提前EOF都会发出命名error事件。
+- Conversation同步与流式API都自动装入最近20条可信历史，并通过Python `/agent/chat`或`/agent/chat/stream`执行同一张compiled LangGraph；当前图仍是确定性条件路由，不是会自主循环选择工具的完整ReAct Agent。
+- Java已区分Python 400/502/503、连接失败与读取超时；Python 5xx与SSE只返回固定公开消息，原始异常仅记录在服务端。Java会截留上游DONE，只有完整assistant问答对保存成功后才向前端发送`completed`和最终`[DONE]`；流内error、提前EOF或保存失败都会发出命名error事件且没有DONE。
+- Java严格校验Python流必须按`metadata -> token... -> [DONE]`结束，并使用独立有界线程池读取阻塞SSE；线程池满时在建流阶段返回503，客户端断开、超时或Emitter异常时会尽力取消下游任务。
 - AI成功后落库前会在短事务中重新锁定并确认Conversation仍属于当前用户；空模型回答会按502拒绝，不会保存空assistant消息。
 - Compose已验证空卷建表、Python健康依赖、共享上传目录以及MySQL/Chroma/模型缓存重建持久化。Java没有单独的容器内健康检查；验证时通过公开的`/api/ai/health`确认Java到Python链路。
 - 外部DeepSeek全链冷/热计时没有在阶段3性能实验中重复执行；已验证的是本地Embedding/Chroma分段耗时，不能冒充真实LLM耗时。
