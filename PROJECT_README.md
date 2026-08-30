@@ -202,6 +202,29 @@ Document 当前使用六种状态：
 
 删除文档时，Java依次执行：按 `document_id` 删除 Chroma 向量、删除上传目录内的物理文件、将 MySQL 记录逻辑删除。Python的零删除结果和Java的 `Files.deleteIfExists()`都视为目标已满足，使部分成功后的重试能够继续收敛。物理路径在删除前会规范化并校验必须位于上传目录内。
 
+## 本地测试数据重建
+
+仓库提供可重复执行的本地测试数据初始化器。它会删除当前项目与阶段3遗留的MySQL、上传文件和Chroma业务数据卷，但保留Hugging Face模型缓存；随后通过真实HTTP接口创建业务对象、处理4份文档，并用一次真实RAG Chat完成最终落库。
+
+```powershell
+# 只查看计划，不修改任何数据
+.\ai-service\.venv\Scripts\python.exe scripts\reset_test_data.py --plan
+
+# 明确确认后执行不可逆的本地测试数据重建
+.\ai-service\.venv\Scripts\python.exe scripts\reset_test_data.py --confirm-reset
+
+# 镜像已经存在时可跳过重新构建
+.\ai-service\.venv\Scripts\python.exe scripts\reset_test_data.py --confirm-reset --skip-build
+```
+
+初始化结果严格为100条数据库记录：2个用户、4个知识库、4个已完成文档、10个Conversation和80条Message。两个测试账号是`test-1`、`test-2`，本地测试密码均为`Test@123456`。每个账号拥有2个知识库、2份文档、5个Conversation和40条Message；每个Conversation固定包含4组按`user -> assistant`交替的消息。
+
+脚本缺少`--confirm-reset`时会拒绝删除数据；卷名还必须通过项目名与业务卷后缀白名单，`huggingface_cache`不在删除范围内。对应自动化测试：
+
+```powershell
+.\ai-service\.venv\Scripts\python.exe -m pytest -q scripts\tests\test_reset_test_data.py
+```
+
 ## 当前真实边界
 
 - Conversation同步与流式API都自动装入最近20条可信历史，并通过Python `/agent/chat`或`/agent/chat/stream`执行同一张compiled LangGraph；当前图仍是确定性条件路由，不是会自主循环选择工具的完整ReAct Agent。

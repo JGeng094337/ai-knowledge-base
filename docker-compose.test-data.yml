@@ -1,0 +1,4 @@
+volumes:
+  huggingface_cache:
+    external: true
+    name: stage3-api-debugging_huggingface_cache
