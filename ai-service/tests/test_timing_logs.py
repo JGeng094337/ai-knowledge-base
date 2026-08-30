@@ -18,6 +18,16 @@ def messages(caplog) -> str:
     return " ".join(record.getMessage() for record in caplog.records)
 
 
+@pytest.fixture(autouse=True)
+def capture_application_logs(caplog):
+    app_logger = logging.getLogger("app")
+    app_logger.addHandler(caplog.handler)
+    try:
+        yield
+    finally:
+        app_logger.removeHandler(caplog.handler)
+
+
 def test_embedding_timing_log_does_not_include_input(monkeypatch, caplog):
     class FakeModel:
         def encode(self, texts, show_progress_bar):

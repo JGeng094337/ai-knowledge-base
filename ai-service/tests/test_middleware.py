@@ -52,9 +52,14 @@ def test_exception_categories_have_distinct_http_statuses():
 
 def test_server_error_log_retains_original_exception(caplog):
     client = TestClient(_test_app(), raise_server_exceptions=False)
+    app_logger = logging.getLogger("app")
+    app_logger.addHandler(caplog.handler)
 
-    with caplog.at_level(logging.ERROR, logger="app.middleware"):
-        client.get("/vector")
+    try:
+        with caplog.at_level(logging.ERROR, logger="app.middleware"):
+            client.get("/vector")
+    finally:
+        app_logger.removeHandler(caplog.handler)
 
     record = next(
         item for item in caplog.records
