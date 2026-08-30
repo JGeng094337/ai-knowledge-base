@@ -40,8 +40,8 @@ application-local.properties
 ai-service/.venv/
 ai-service/.env
 ai-service/chroma_data/
-ai-service/**/__pycache__/
-ai-service/**/*.py[cod]
+**/__pycache__/
+**/*.py[cod]
 .pytest_cache/
 
 ### Runtime data ###
