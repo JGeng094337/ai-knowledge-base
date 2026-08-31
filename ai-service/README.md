@@ -5,7 +5,7 @@
 ## 本地启动
 
 ```powershell
-cd D:\Learn\demo-ai-Agent\ai-knowledge-base\ai-service
+Set-Location .\ai-service
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
@@ -61,7 +61,7 @@ Compose运行时不挂载源码目录，而是使用`ai-service/Dockerfile`构�
 .\.venv\Scripts\python.exe -m compileall -q app tests
 ```
 
-阶段3入口收口后的自动化回归为32项pytest通过。Compose还通过正式Java接口完成了空卷注册、知识库创建、上传、Python处理和Chroma写入，并在容器重建后核对MySQL、文件、向量与模型缓存仍存在。
+当前自动化回归为33项pytest通过。Compose还通过正式Java接口完成了空卷注册、知识库创建、上传、Python处理和Chroma写入，并在容器重建后核对MySQL、文件、向量与模型缓存仍存在。
 
 ## Agent真实边界
 

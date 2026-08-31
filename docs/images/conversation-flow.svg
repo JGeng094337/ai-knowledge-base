@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760" role="img" aria-labelledby="title desc">
+  <title id="title">Conversation 同步与SSE问答主链</title>
+  <desc id="desc">请求先准备可信上下文，经LangGraph选择普通生成或RAG，然后同步返回或流式转发，最后在短事务中保存完整问答对。</desc>
+  <defs>
+    <linearGradient id="bg2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#f8fafc"/></linearGradient>
+    <filter id="s" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#0f172a" flood-opacity="0.10"/></filter>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10z" fill="#64748b"/></marker>
+    <style>.h{font:700 27px 'Microsoft YaHei','Noto Sans CJK SC',sans-serif;fill:#0f172a}.t{font:700 17px 'Microsoft YaHei','Noto Sans CJK SC',sans-serif;fill:#0f172a}.b{font:14px 'Microsoft YaHei','Noto Sans CJK SC',sans-serif;fill:#334155}.n{font:13px 'Microsoft YaHei','Noto Sans CJK SC',sans-serif;fill:#475569}.l{stroke:#64748b;stroke-width:2.2;fill:none;marker-end:url(#a)}.fail{stroke:#ef4444;stroke-width:2;stroke-dasharray:7 6;fill:none;marker-end:url(#a)}</style>
+  </defs>
+  <rect width="1200" height="760" rx="24" fill="url(#bg2)"/>
+  <text x="55" y="54" class="h">Conversation：同一上下文、同一 LangGraph、两种响应方式</text>
+  <g filter="url(#s)">
+    <rect x="55" y="90" width="250" height="94" rx="16" fill="#eff6ff" stroke="#60a5fa"/><text x="180" y="124" text-anchor="middle" class="t">1. Conversation API</text><text x="180" y="151" text-anchor="middle" class="b">同步 /chat 或流式 /chat/stream</text>
+    <rect x="365" y="90" width="290" height="94" rx="16" fill="#eff6ff" stroke="#60a5fa"/><text x="510" y="124" text-anchor="middle" class="t">2. prepare()</text><text x="510" y="151" text-anchor="middle" class="b">JWT归属 + kbId + 最近20条历史</text>
+    <rect x="715" y="90" width="250" height="94" rx="16" fill="#f5f3ff" stroke="#8b5cf6"/><text x="840" y="124" text-anchor="middle" class="t">3. compiled graph</text><text x="840" y="151" text-anchor="middle" class="b">根据可信 kbId 选择节点</text>
+    <polygon points="840,230 970,302 840,374 710,302" fill="#fff7ed" stroke="#fb923c" stroke-width="2"/><text x="840" y="294" text-anchor="middle" class="t">kbId 存在？</text><text x="840" y="321" text-anchor="middle" class="n">确定性条件路由</text>
+    <rect x="495" y="420" width="250" height="105" rx="16" fill="#f8fafc" stroke="#94a3b8"/><text x="620" y="458" text-anchor="middle" class="t">generate_node</text><text x="620" y="487" text-anchor="middle" class="b">历史 + 当前问题 → LLM</text>
+    <rect x="880" y="420" width="265" height="105" rx="16" fill="#ecfdf5" stroke="#34d399"/><text x="1012" y="454" text-anchor="middle" class="t">retrieve_node</text><text x="1012" y="482" text-anchor="middle" class="b">Embedding → Chroma Top-K</text><text x="1012" y="506" text-anchor="middle" class="b">证据 + 来源 → LLM</text>
+    <rect x="340" y="605" width="275" height="105" rx="16" fill="#eef2ff" stroke="#818cf8"/><text x="477" y="642" text-anchor="middle" class="t">同步响应</text><text x="477" y="670" text-anchor="middle" class="b">取得完整 answer 后保存</text><text x="477" y="694" text-anchor="middle" class="n">成功返回 message ids</text>
+    <rect x="660" y="605" width="330" height="105" rx="16" fill="#eef2ff" stroke="#818cf8"/><text x="825" y="640" text-anchor="middle" class="t">SSE 响应</text><text x="825" y="668" text-anchor="middle" class="b">metadata → token* → 下游 DONE</text><text x="825" y="693" text-anchor="middle" class="n">保存成功 → completed → 公开 DONE</text>
+    <rect x="25" y="420" width="300" height="120" rx="16" fill="#fef2f2" stroke="#f87171"/><text x="175" y="454" text-anchor="middle" class="t">失败边界</text><text x="175" y="483" text-anchor="middle" class="b">校验失败：建流前 HTTP 4xx</text><text x="175" y="509" text-anchor="middle" class="b">流中失败：error，无 completed/DONE</text><text x="175" y="532" text-anchor="middle" class="n">完整问答对不落库</text>
+  </g>
+  <path d="M305 137 H365" class="l"/><path d="M655 137 H715" class="l"/><path d="M840 184 V230" class="l"/>
+  <path d="M710 302 C635 302 620 350 620 420" class="l"/><text x="648" y="326" class="n">否</text>
+  <path d="M970 302 C1012 320 1012 365 1012 420" class="l"/><text x="1000" y="344" class="n">是</text>
+  <path d="M620 525 C620 566 520 566 500 605" class="l"/><path d="M620 525 C650 565 780 565 805 605" class="l"/>
+  <path d="M1012 525 C990 568 900 566 860 605" class="l"/>
+  <path d="M365 137 C220 222 180 304 175 420" class="fail"/>
+  <path d="M710 302 C430 290 330 340 270 420" class="fail"/>
+  <text x="50" y="735" class="n">业务成功定义：模型响应完整 + Conversation 二次有效性检查通过 + user/assistant 成对保存成功。</text>
+</svg>

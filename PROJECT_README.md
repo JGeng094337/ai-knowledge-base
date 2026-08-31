@@ -1,5 +1,7 @@
 # 多源文档知识库 RAG 问答系统
 
+> 本文档是完整的本地运行、接口与实现边界手册。若想先快速了解项目定位、核心亮点和主链设计，请阅读 [GitHub 项目展示页](README.md)。
+
 一个基于 Spring Boot + FastAPI + 本地 Embedding + ChromaDB 的 AI 知识库问答项目，支持用户登录、知识库管理、文档上传、RAG 检索问答、LangGraph Agent 路由、SSE 流式输出和对话历史持久化。
 
 ## 架构图
